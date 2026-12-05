@@ -35,6 +35,11 @@ for (nm in names(clean)) {
     if (is.character(clean[[nm]][[j]])) {
       clean[[nm]][[j]] <- trimws(clean[[nm]][[j]])
       clean[[nm]][[j]][clean[[nm]][[j]] %in% c("", "NA", "NULL", "?")] <- NA_character_
+      sample_vals <- utils::head(clean[[nm]][[j]][!is.na(clean[[nm]][[j]])], 200L)
+      if (length(sample_vals) && is.numeric(utils::type.convert(sample_vals, as.is = TRUE))) {
+        converted <- utils::type.convert(clean[[nm]][[j]], as.is = TRUE)
+        if (is.numeric(converted)) clean[[nm]][[j]] <- converted
+      }
     }
   }
 }

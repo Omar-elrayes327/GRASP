@@ -20,7 +20,7 @@ profile_table <- function(x, name) {
     columns = ncol(x),
     duplicate_rows = sum(duplicated(x)),
     missing_cells = sum(is.na(x)),
-    missing_percent = round(100 * sum(is.na(x)) / max(1, length(x)), 4),
+    missing_percent = round(100 * sum(is.na(x)) / max(1, as.numeric(nrow(x)) * ncol(x)), 4),
     types = paste(sprintf("%s:%s", names(x), vapply(x, typeof, character(1))),
                   collapse = "; ")
   )

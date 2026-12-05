@@ -19,25 +19,34 @@ plot_network <- function(path) {
   }
   deg <- igraph::degree(g, mode = "all")
   png_path <- file.path(FIGURES_SNA_DIR, paste0(tools::file_path_sans_ext(basename(path)), ".png"))
-  grDevices::png(png_path, width = 1400, height = 1000, res = 140)
+  png_type <- if (isTRUE(capabilities("cairo"))) "cairo" else getOption("bitmapType")
+  grDevices::png(png_path, width = 1400, height = 1000, res = 140, type = png_type)
   tryCatch({
     set.seed(42)
     if (igraph::vcount(g) > 0L) {
       g_plot <- g
       plot_title <- basename(path)
       if (igraph::vcount(g) > MAX_PLOT_NODES) {
-        ord <- order(deg, decreasing = TRUE)
-        keep <- ord[seq_len(MAX_PLOT_NODES)]
+        root_v <- which.max(deg)
+        bfs_ord <- igraph::bfs(g, root = root_v, mode = "all", unreachable = FALSE)$order
+        bfs_ord <- as.integer(bfs_ord[!is.na(bfs_ord)])
+        if (length(bfs_ord) >= 2L) {
+          keep <- bfs_ord[seq_len(min(length(bfs_ord), MAX_PLOT_NODES))]
+        } else {
+          keep <- order(deg, decreasing = TRUE)[seq_len(MAX_PLOT_NODES)]
+        }
         g_plot <- igraph::induced_subgraph(g, keep)
-        plot_title <- paste0(basename(path), " (top ", MAX_PLOT_NODES, " nodes by degree)")
+        plot_title <- paste0(basename(path), " (connected sample, n=", igraph::vcount(g_plot), ")")
       }
       vertex_colors <- if ("type" %in% igraph::vertex_attr_names(g_plot)) {
         ifelse(igraph::vertex_attr(g_plot, "type") == "student", "#2C7FB8", "#F03B20")
       } else "#4D4D4D"
       igraph::plot.igraph(
         g_plot, layout = igraph::layout_with_fr(g_plot),
-        vertex.color = vertex_colors, vertex.size = 4,
-        vertex.label = NA, edge.width = 0.6,
+        vertex.color = vertex_colors, vertex.size = 3,
+        vertex.frame.color = NA, vertex.label = NA,
+        edge.width = 0.5,
+        edge.color = grDevices::adjustcolor("#555555", alpha.f = 0.25),
         main = plot_title
       )
     } else {
