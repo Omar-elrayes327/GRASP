@@ -1,5 +1,8 @@
 # Phase 1: profile, clean, and document the OULAD tables ---------------------
-source("R/00_config.R")
+config_path <- c("configs/sna_config.R", "../configs/sna_config.R", "../../configs/sna_config.R")
+config_path <- config_path[file.exists(config_path)][1L]
+if (is.na(config_path)) stop("Cannot locate configs/sna_config.R. Run from the repository root.")
+source(config_path)
 
 files <- c("courses.csv", "assessments.csv", "vle.csv", "studentInfo.csv",
            "studentRegistration.csv", "studentAssessment.csv", "studentVle.csv")
@@ -10,7 +13,7 @@ names(raw) <- sub("\\.csv$", "", files)
 profiles <- data.table::rbindlist(
   Map(profile_table, raw, names(raw)), fill = TRUE
 )
-data.table::fwrite(profiles, file.path(PROFILE_DIR, "table_profile.csv"))
+data.table::fwrite(profiles, file.path(DOC_DIR, "table_profile.csv"))
 
 # Natural keys documented by OULAD. Duplicates in event tables are aggregated
 # rather than silently dropped, preserving click totals.
@@ -40,7 +43,7 @@ saveRDS(clean, file.path(CLEAN_DIR, "oulad_clean.rds"), compress = FALSE)
 clean_profiles <- data.table::rbindlist(
   Map(profile_table, clean, names(clean)), fill = TRUE
 )
-data.table::fwrite(clean_profiles, file.path(PROFILE_DIR, "clean_table_profile.csv"))
+data.table::fwrite(clean_profiles, file.path(DOC_DIR, "clean_table_profile.csv"))
 
 methodology <- c(
   "# GRASP network methodology (Phase 1)",
@@ -63,5 +66,5 @@ methodology <- c(
   "- The temporal network is exported as a student-resource graph per weekly snapshot.",
   "- Duplicate event rows are aggregated; OULAD `?` markers and missing values are normalized to NA."
 )
-writeLines(methodology, file.path(PROFILE_DIR, "network_methodology.md"))
-message("Phase 1 complete. Profiles and cleaned data are in outputs/.")
+writeLines(methodology, file.path(DOC_DIR, "network_methodology.md"))
+message("Data preparation complete. Clean data in data/processed/ and profiles in data/data_documentation/.")

@@ -1,13 +1,15 @@
-# Phase 4: structural statistics, centrality, communities, and plots --------
-source("R/00_config.R")
-PLOT_DIR <- file.path(SNA_DIR, "plots")
-dir.create(PLOT_DIR, recursive = TRUE, showWarnings = FALSE)
+# Phase 4a: structural network statistics and node-level centrality ----------
+config_path <- c("configs/sna_config.R", "../configs/sna_config.R", "../../configs/sna_config.R")
+config_path <- config_path[file.exists(config_path)][1L]
+if (is.na(config_path)) stop("Cannot locate configs/sna_config.R. Run from the repository root.")
+source(config_path)
 
-# Remove stale SNA outputs before generating fresh summaries.
-unlink(list.files(SNA_DIR, pattern = "\\.csv$", full.names = TRUE))
-unlink(list.files(PLOT_DIR, pattern = "\\.png$", full.names = TRUE))
+unlink(list.files(SNA_DIR, pattern = "_centrality\\.csv$", full.names = TRUE))
 
 graph_files <- sort(list.files(NETWORK_DIR, pattern = "\\.graphml$", full.names = TRUE))
+if (!length(graph_files)) {
+  stop("No GraphML files found in ", NETWORK_DIR, ". Run SNA/scripts/network_construction.R first.")
+}
 
 safe_betweenness <- function(g, is_large) {
   n <- igraph::vcount(g)
@@ -78,7 +80,7 @@ bipartite_clustering_c4 <- function(g, v_types) {
   if (L3 > 0) num / L3 else 0
 }
 
-analyse_graph <- function(path) {
+compute_metrics <- function(path) {
   g <- igraph::read_graph(path, format = "graphml")
   if (igraph::ecount(g)) igraph::E(g)$weight <- as.numeric(igraph::E(g)$weight)
   if (igraph::is_directed(g)) {
@@ -102,21 +104,6 @@ analyse_graph <- function(path) {
     igraph::page_rank(g, directed = FALSE, weights = igraph::E(g)$weight)$vector
   } else numeric(0)
 
-  communities <- if (igraph::vcount(g) > 2L && igraph::ecount(g) > 0L) {
-    igraph::cluster_louvain(g, weights = igraph::E(g)$weight)
-  } else NULL
-  comm_id <- if (is.null(communities)) {
-    rep(NA_integer_, igraph::vcount(g))
-  } else {
-    as.integer(igraph::membership(communities))
-  }
-  comm_size <- if (all(is.na(comm_id))) {
-    rep(NA_integer_, igraph::vcount(g))
-  } else {
-    tab <- tabulate(comm_id)
-    tab[comm_id]
-  }
-
   clust <- if (is_bip) {
     bipartite_clustering_c4(g, v_types)
   } else {
@@ -130,11 +117,14 @@ analyse_graph <- function(path) {
     weighted_degree = as.numeric(w_deg),
     betweenness = as.numeric(btw),
     closeness = as.numeric(clo),
-    pagerank = as.numeric(pr),
-    community = comm_id,
-    community_size = as.integer(comm_size)
+    pagerank = as.numeric(pr)
   )
-  stats <- data.table::data.table(
+  data.table::fwrite(
+    nodes,
+    file.path(SNA_DIR, paste0(tools::file_path_sans_ext(basename(path)), "_centrality.csv"))
+  )
+
+  data.table::data.table(
     network = basename(path),
     nodes = igraph::vcount(g),
     edges = igraph::ecount(g),
@@ -143,59 +133,10 @@ analyse_graph <- function(path) {
     isolated_nodes = sum(deg == 0),
     average_degree = mean(deg),
     clustering_coefficient = clust,
-    clustering_metric = if (is_bip) "robins_alexander_c4" else "average_transitivity",
-    modularity = if (is.null(communities)) NA_real_ else igraph::modularity(communities)
+    clustering_metric = if (is_bip) "robins_alexander_c4" else "average_transitivity"
   )
-  data.table::fwrite(
-    nodes,
-    file.path(SNA_DIR, paste0(tools::file_path_sans_ext(basename(path)), "_centrality.csv"))
-  )
-
-  # A lightweight reproducible overview plot (subsampled for large graphs).
-  png_path <- file.path(PLOT_DIR, paste0(tools::file_path_sans_ext(basename(path)), ".png"))
-  grDevices::png(png_path, width = 1400, height = 1000, res = 140)
-  tryCatch({
-    set.seed(42)
-    if (igraph::vcount(g) > 0L) {
-      g_plot <- g
-      plot_title <- basename(path)
-      if (igraph::vcount(g) > MAX_PLOT_NODES) {
-        ord <- order(deg, decreasing = TRUE)
-        keep <- ord[seq_len(MAX_PLOT_NODES)]
-        g_plot <- igraph::induced_subgraph(g, keep)
-        plot_title <- paste0(basename(path), " (top ", MAX_PLOT_NODES, " nodes by degree)")
-      }
-      vertex_colors <- if ("type" %in% igraph::vertex_attr_names(g_plot)) {
-        ifelse(igraph::vertex_attr(g_plot, "type") == "student", "#2C7FB8", "#F03B20")
-      } else "#4D4D4D"
-      igraph::plot.igraph(
-        g_plot, layout = igraph::layout_with_fr(g_plot),
-        vertex.color = vertex_colors, vertex.size = 4,
-        vertex.label = NA, edge.width = 0.6,
-        main = plot_title
-      )
-    } else {
-      graphics::plot.new(); graphics::title(main = basename(path))
-    }
-  }, finally = grDevices::dev.off())
-  stats
 }
 
-if (!length(graph_files)) stop("No GraphML files found. Run R/03_build_networks.R first.")
-stats <- data.table::rbindlist(lapply(graph_files, analyse_graph), fill = TRUE)
-data.table::fwrite(stats, file.path(SNA_DIR, "network_statistics.csv"))
-writeLines(c(
-  "# Phase 4 SNA report",
-  "",
-  "The CSV files in this folder contain structural statistics and node-level",
-  "centrality for every exported network. Community labels and sizes use Louvain",
-  "community detection; modularity and clustering are reported per graph.",
-  "",
-  "- Bipartite networks report Robins-Alexander $C_4$ clustering; projected",
-  "  unipartite networks report average local transitivity.",
-  "- Closeness centrality is computed within each connected presentation",
-  "  component (0 for isolated nodes) using unweighted shortest paths.",
-  paste0("- For graphs exceeding ", MAX_EXACT_CENTRALITY_EDGES,
-         " edges, betweenness and closeness use path cutoff ", CENTRALITY_CUTOFF, ".")
-), file.path(SNA_DIR, "SNA_report.md"))
-message("Phase 4 complete. Results are in outputs/sna/.")
+stats <- data.table::rbindlist(lapply(graph_files, compute_metrics), fill = TRUE)
+data.table::fwrite(stats, file.path(TABLES_DIR, "network_statistics.csv"))
+message("Network metrics complete. Node centralities in data/SNA_task/metrics/ and summary in reports/tables/network_statistics.csv.")

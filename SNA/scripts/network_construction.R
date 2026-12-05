@@ -1,10 +1,17 @@
 # Phase 3: construct networks, snapshots, and GraphML exports ---------------
-source("R/00_config.R")
+config_path <- c("configs/sna_config.R", "../configs/sna_config.R", "../../configs/sna_config.R")
+config_path <- config_path[file.exists(config_path)][1L]
+if (is.na(config_path)) stop("Cannot locate configs/sna_config.R. Run from the repository root.")
+source(config_path)
 
 # Remove stale network exports so parameter changes do not leave old files.
 unlink(list.files(NETWORK_DIR, pattern = "\\.(graphml|csv)$", full.names = TRUE))
 
-clean <- readRDS(file.path(CLEAN_DIR, "oulad_clean.rds"))
+clean_path <- file.path(CLEAN_DIR, "oulad_clean.rds")
+if (!file.exists(clean_path)) {
+  stop("Missing cleaned data: ", clean_path, ". Run SNA/scripts/data_preparation.R first.")
+}
+clean <- readRDS(clean_path)
 vle <- data.table::copy(clean$vle)
 student_info <- data.table::copy(clean$studentInfo)
 events <- data.table::copy(clean$studentVle)
@@ -109,4 +116,4 @@ for (wk in SNAPSHOT_WEEKS) {
   x <- temporal_events[week == wk]
   if (nrow(x)) make_bipartite(x, paste0("student_resource_week", wk))
 }
-message("Phase 3 complete. Network tables and GraphML files are in outputs/networks/.")
+message("Network construction complete. Exports are in data/SNA_task/networks/.")

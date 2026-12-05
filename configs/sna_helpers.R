@@ -1,4 +1,4 @@
-# Shared helpers --------------------------------------------------------------
+# Shared SNA helpers ----------------------------------------------------------
 
 read_oulad <- function(name, data_dir = DATA_DIR) {
   path <- file.path(data_dir, name)

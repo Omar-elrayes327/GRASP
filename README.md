@@ -2,24 +2,30 @@
 
 Graph-based Retention and Academic Success Prediction.
 
-## R network pipeline
+## Repository Structure
 
-This repository implements the assigned **Phase 1, Phase 3, and Phase 4**
-activities in R:
+- `configs/`: Shared R SNA configuration and helper utilities (`sna_config.R`, `sna_helpers.R`).
+- `data/`: OULAD raw tables (`raw/`), documentation (`data_documentation/`), cleaned datasets (`processed/`), schemas (`schemas/`), and SNA graph/metric outputs (`SNA_task/`).
+- `SNA/`: R network pipeline (`scripts/`) and SNA documentation (`SNA/README.md`).
+- `src/`: Python ML modules (`data_processing/`, `features/`, `models/`, `evaluation/`, `visualization/`, `pipelines/`).
+- `artifacts/models/`: Saved model artifacts.
+- `notebooks/`: Exploratory and experimental notebooks.
+- `dashboard/`: Interactive dashboard entrypoint (`app.py`, `components/`).
+- `reports/`: Generated figures (`figures/SNA/`), summary tables (`tables/`), and `final_report.md`.
+- `tests/`: Automated tests.
+- `proposal/`: Project proposal PDF.
+
+## R SNA Pipeline
+
+Run from the repository root:
 
 ```r
 install.packages(c("data.table", "igraph", "Matrix"))
-source("R/01_profile_clean.R")
-source("R/03_build_networks.R")
-source("R/04_sna.R")
+source("SNA/scripts/data_preparation.R")
+source("SNA/scripts/network_construction.R")
+source("SNA/scripts/network_metrics.R")
+source("SNA/scripts/community_detection.R")
+source("SNA/scripts/visualization.R")
 ```
 
-Run from the repository root. Phase 1 writes profiling (`outputs/profiling/`),
-cleaned data (`outputs/clean/`), and `network_methodology.md` (normalizing
-OULAD `?` markers as `NA`). Phase 3 constructs Day 28 / Day 56 bipartite and
-per-presentation projected networks (with unified `student:`/`resource:` IDs,
-zero-click enrolled students as isolated nodes, VLE `activity_type` metadata,
-and sparsified top-k student-student similarity) plus weekly snapshots (`-4:7`,
-capped at Day 56). Phase 4 writes structural statistics, component-aware
-centrality, Louvain communities, Robins-Alexander bipartite clustering, and
-overview plots to `outputs/sna/`.
+See [SNA/README.md](SNA/README.md) for detailed outputs and methodology notes.
