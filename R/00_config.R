@@ -17,9 +17,16 @@ dir.create(NETWORK_DIR, recursive = TRUE, showWarnings = FALSE)
 dir.create(SNA_DIR, recursive = TRUE, showWarnings = FALSE)
 
 CUTOFFS <- c(day28 = 28L, day56 = 56L)
-SNAPSHOT_WEEKS <- 0:8
+SNAPSHOT_WEEKS <- -4:7 # floor(date / 7) within Day 56 cutoff; preserves pre-course weeks (< 0)
 SIMILARITY <- "cosine" # supported: cosine, jaccard
-SIMILARITY_CUTOFF <- 0 # retain positive similarities
+SIMILARITY_CUTOFF <- 0.3 # retain non-trivial similarity ties
+TOP_K_NEIGHBORS <- 15L # max strongest neighbors retained per student (NULL/0 disables)
+EXCLUDE_PROJECTION_ACTIVITY_TYPES <- c("homepage") # omit ubiquitous login pages from student-student projection
+
+# Scalability guards for Phase 4 SNA and plotting.
+MAX_EXACT_CENTRALITY_EDGES <- 500000L
+CENTRALITY_CUTOFF <- 4L
+MAX_PLOT_NODES <- 1500L
 
 # The fourth network is the temporal student-resource network: the same
 # bipartite relation exported separately for each weekly snapshot.
@@ -40,5 +47,7 @@ if (length(missing_packages)) {
     paste(sprintf('"%s"', missing_packages), collapse = ", "), "))"
   )
 }
+
+suppressPackageStartupMessages(library(data.table))
 
 source("R/00_helpers.R")

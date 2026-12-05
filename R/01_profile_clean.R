@@ -20,17 +20,18 @@ clean$studentVle <- clean$studentVle[
   by = .(code_module, code_presentation, id_student, id_site, date)
 ]
 clean$studentAssessment <- clean$studentAssessment[
-  , .(date_submitted = first(date_submitted),
-      is_banked = first(is_banked), score = first(score)),
+  , .(date_submitted = data.table::first(date_submitted),
+      is_banked = data.table::first(is_banked),
+      score = data.table::first(score)),
   by = .(id_assessment, id_student)
 ]
 
-# Normalize common missing-value representations and types.
+# Normalize common missing-value representations (including OULAD "?") and types.
 for (nm in names(clean)) {
   for (j in names(clean[[nm]])) {
     if (is.character(clean[[nm]][[j]])) {
       clean[[nm]][[j]] <- trimws(clean[[nm]][[j]])
-      clean[[nm]][[j]][clean[[nm]][[j]] %in% c("", "NA", "NULL")] <- NA_character_
+      clean[[nm]][[j]][clean[[nm]][[j]] %in% c("", "NA", "NULL", "?")] <- NA_character_
     }
   }
 }
@@ -44,15 +45,23 @@ data.table::fwrite(clean_profiles, file.path(PROFILE_DIR, "clean_table_profile.c
 methodology <- c(
   "# GRASP network methodology (Phase 1)",
   "",
-  paste0("- Cutoffs: Day 28 and Day 56, using `date <= cutoff`."),
-  paste0("- Weekly snapshots: weeks 0 through 8; week = floor(date / 7)."),
+  "- Cutoffs: Day 28 and Day 56, using `date <= cutoff`.",
+  paste0("- Weekly snapshots: weeks ", min(SNAPSHOT_WEEKS), " through ",
+         max(SNAPSHOT_WEEKS), " (`week = floor(date / 7)`), capped at `date <= ",
+         max(CUTOFFS), "` so pre-course weeks (`< 0`) remain distinct and no post-cutoff data leaks."),
+  "- Node IDs: unified `student:<module>_<presentation>_<id_student>` and `resource:<module>_<presentation>_<id_site>` across bipartite and projected graphs.",
+  "- Zero-click students: all enrolled students from `studentInfo.csv` are seeded into student-containing networks as isolated vertices when inactive.",
+  "- Resource metadata: `activity_type` from `vle.csv` is attached to resource nodes.",
   "- Student-resource edge weight: sum of `sum_click` for a student-resource pair.",
-  "- Student-student projection: similarity between student resource profiles.",
-  "- Resource-resource projection: similarity between resource student profiles.",
-  paste0("- Similarity: ", SIMILARITY, "; cutoff: similarity > ", SIMILARITY_CUTOFF, "."),
-  "- The temporal network is exported as a student-resource graph per snapshot.",
-  "- Duplicate event rows are aggregated; missing categorical values remain NA.",
-  "- Students and resources with no interactions in a snapshot are not added as edges."
+  paste0("- Student-student projection: per-presentation ", SIMILARITY,
+         " similarity (`similarity > ", SIMILARITY_CUTOFF, "`, top-",
+         TOP_K_NEIGHBORS, " neighbors per student",
+         if (length(EXCLUDE_PROJECTION_ACTIVITY_TYPES))
+           paste0(", excluding ", paste(EXCLUDE_PROJECTION_ACTIVITY_TYPES, collapse = ", "))
+         else "", ")."),
+  "- Resource-resource projection: per-presentation similarity between resource student profiles.",
+  "- The temporal network is exported as a student-resource graph per weekly snapshot.",
+  "- Duplicate event rows are aggregated; OULAD `?` markers and missing values are normalized to NA."
 )
 writeLines(methodology, file.path(PROFILE_DIR, "network_methodology.md"))
 message("Phase 1 complete. Profiles and cleaned data are in outputs/.")

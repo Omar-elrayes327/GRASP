@@ -10,7 +10,7 @@ read_oulad <- function(name, data_dir = DATA_DIR) {
       "Download the LFS object from GitHub before running the pipeline."
     )
   }
-  data.table::fread(path, na.strings = c("", "NA", "NULL"))
+  data.table::fread(path, na.strings = c("", "NA", "NULL", "?"))
 }
 
 profile_table <- function(x, name) {
@@ -28,38 +28,54 @@ profile_table <- function(x, name) {
 
 safe_name <- function(x) gsub("[^A-Za-z0-9_-]", "_", x)
 
-cosine_similarity <- function(x) {
+as_sparse_dgc <- function(x) {
   if (is.null(dim(x))) {
     x <- Matrix::Matrix(x, nrow = length(x), ncol = 1L, sparse = TRUE)
   } else {
     x <- Matrix::Matrix(x, sparse = TRUE)
   }
-  x <- methods::as(x, "dgCMatrix")
-  sx <- Matrix::summary(x)
-  den <- numeric(nrow(x))
-  sums <- tapply(sx$x^2, sx$i, sum)
-  den[as.integer(names(sums))] <- sums
-  den <- sqrt(den)
+  Matrix::drop0(methods::as(x, "dgCMatrix"))
+}
+
+cosine_similarity <- function(x) {
+  x <- as_sparse_dgc(x)
+  if (!nrow(x) || !ncol(x) || !length(x@x)) {
+    return(Matrix::sparseMatrix(i = integer(0), j = integer(0),
+                                x = numeric(0), dims = c(nrow(x), nrow(x))))
+  }
+  den <- sqrt(Matrix::rowSums(x^2))
   den[den == 0] <- 1
   normalized <- x
   normalized@x <- normalized@x / den[normalized@i + 1L]
-  Matrix::drop0(crossprod(normalized))
+  Matrix::drop0(Matrix::tcrossprod(normalized))
 }
 
 jaccard_similarity <- function(x) {
-  binary <- methods::as(x, "dgCMatrix")
+  binary <- as_sparse_dgc(x)
+  if (!nrow(binary) || !ncol(binary) || !length(binary@x)) {
+    return(Matrix::sparseMatrix(i = integer(0), j = integer(0),
+                                x = numeric(0), dims = c(nrow(binary), nrow(binary))))
+  }
   binary@x[] <- 1
-  intersection <- Matrix::drop0(crossprod(binary))
-  sb <- Matrix::summary(binary)
-  totals <- tabulate(sb$i, nbins = nrow(binary))
+  intersection <- Matrix::drop0(Matrix::tcrossprod(binary))
+  totals <- Matrix::rowSums(binary)
   ij <- Matrix::summary(intersection)
-  ij$x <- ij$x / (totals[ij$i] + totals[ij$j] - ij$x)
+  ij <- ij[ij$i <= ij$j, , drop = FALSE]
+  if (!nrow(ij)) return(intersection)
+  denom <- totals[ij$i] + totals[ij$j] - ij$x
+  ij$x <- ifelse(denom > 0, ij$x / denom, 0)
   Matrix::sparseMatrix(i = ij$i, j = ij$j, x = ij$x,
-                       dims = dim(intersection))
+                       dims = dim(intersection), symmetric = TRUE)
 }
 
 similarity_edges <- function(mat, ids, measure = SIMILARITY,
-                             cutoff = SIMILARITY_CUTOFF) {
+                             cutoff = SIMILARITY_CUTOFF,
+                             top_k = NULL) {
+  empty_edges <- data.table::data.table(
+    from = character(), to = character(),
+    weight = numeric(), similarity = character()
+  )
+  if (length(ids) < 2L) return(empty_edges)
   if (is.null(dim(mat))) {
     mat <- Matrix::Matrix(mat, nrow = length(ids), sparse = TRUE)
   }
@@ -72,13 +88,28 @@ similarity_edges <- function(mat, ids, measure = SIMILARITY,
   sim <- Matrix::drop0(sim)
   ij <- Matrix::summary(sim)
   ij <- ij[ij$i < ij$j & is.finite(ij$x) & ij$x > cutoff, , drop = FALSE]
-  if (!nrow(ij)) {
-    return(data.table::data.table(from = character(), to = character(),
-                                  weight = numeric(), similarity = character()))
+  if (!nrow(ij)) return(empty_edges)
+
+  if (!is.null(top_k) && is.finite(top_k) && top_k > 0L) {
+    k <- as.integer(top_k)
+    dt <- data.table::rbindlist(list(
+      data.table::data.table(i = ij$i, j = ij$j, x = ij$x),
+      data.table::data.table(i = ij$j, j = ij$i, x = ij$x)
+    ))
+    data.table::setorder(dt, i, -x, j)
+    dt <- dt[dt[, .I[seq_len(min(.N, k))], by = i]$V1]
+    dt[, `:=`(u = pmin(i, j), v = pmax(i, j))]
+    data.table::setorder(dt, u, v, -x)
+    dt <- unique(dt, by = c("u", "v"))
+    dt[, `:=`(i = u, j = v)]
+  } else {
+    dt <- data.table::as.data.table(ij)
   }
+  if (!nrow(dt)) return(empty_edges)
+
   data.table::data.table(
-    from = ids[ij$i], to = ids[ij$j],
-    weight = ij$x, similarity = measure
+    from = ids[dt$i], to = ids[dt$j],
+    weight = dt$x, similarity = measure
   )
 }
 
