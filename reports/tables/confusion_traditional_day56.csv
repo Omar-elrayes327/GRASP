@@ -1,0 +1,97 @@
+model,true,predicted,count
+Logistic Regression,Distinction,Distinction,131
+Logistic Regression,Distinction,Fail,17
+Logistic Regression,Distinction,Pass,451
+Logistic Regression,Distinction,Withdrawn,6
+Logistic Regression,Fail,Distinction,6
+Logistic Regression,Fail,Fail,372
+Logistic Regression,Fail,Pass,578
+Logistic Regression,Fail,Withdrawn,455
+Logistic Regression,Pass,Distinction,61
+Logistic Regression,Pass,Fail,193
+Logistic Regression,Pass,Pass,2095
+Logistic Regression,Pass,Withdrawn,123
+Logistic Regression,Withdrawn,Distinction,11
+Logistic Regression,Withdrawn,Fail,212
+Logistic Regression,Withdrawn,Pass,389
+Logistic Regression,Withdrawn,Withdrawn,1419
+k-NN,Distinction,Distinction,166
+k-NN,Distinction,Fail,37
+k-NN,Distinction,Pass,391
+k-NN,Distinction,Withdrawn,11
+k-NN,Fail,Distinction,51
+k-NN,Fail,Fail,480
+k-NN,Fail,Pass,537
+k-NN,Fail,Withdrawn,343
+k-NN,Pass,Distinction,286
+k-NN,Pass,Fail,377
+k-NN,Pass,Pass,1717
+k-NN,Pass,Withdrawn,92
+k-NN,Withdrawn,Distinction,42
+k-NN,Withdrawn,Fail,412
+k-NN,Withdrawn,Pass,353
+k-NN,Withdrawn,Withdrawn,1224
+Random Forest,Distinction,Distinction,137
+Random Forest,Distinction,Fail,11
+Random Forest,Distinction,Pass,449
+Random Forest,Distinction,Withdrawn,8
+Random Forest,Fail,Distinction,8
+Random Forest,Fail,Fail,367
+Random Forest,Fail,Pass,630
+Random Forest,Fail,Withdrawn,406
+Random Forest,Pass,Distinction,64
+Random Forest,Pass,Fail,178
+Random Forest,Pass,Pass,2169
+Random Forest,Pass,Withdrawn,61
+Random Forest,Withdrawn,Distinction,10
+Random Forest,Withdrawn,Fail,245
+Random Forest,Withdrawn,Pass,421
+Random Forest,Withdrawn,Withdrawn,1355
+XGBoost,Distinction,Distinction,179
+XGBoost,Distinction,Fail,15
+XGBoost,Distinction,Pass,406
+XGBoost,Distinction,Withdrawn,5
+XGBoost,Fail,Distinction,12
+XGBoost,Fail,Fail,418
+XGBoost,Fail,Pass,577
+XGBoost,Fail,Withdrawn,404
+XGBoost,Pass,Distinction,110
+XGBoost,Pass,Fail,199
+XGBoost,Pass,Pass,2073
+XGBoost,Pass,Withdrawn,90
+XGBoost,Withdrawn,Distinction,18
+XGBoost,Withdrawn,Fail,271
+XGBoost,Withdrawn,Pass,376
+XGBoost,Withdrawn,Withdrawn,1366
+LightGBM,Distinction,Distinction,171
+LightGBM,Distinction,Fail,13
+LightGBM,Distinction,Pass,415
+LightGBM,Distinction,Withdrawn,6
+LightGBM,Fail,Distinction,9
+LightGBM,Fail,Fail,422
+LightGBM,Fail,Pass,582
+LightGBM,Fail,Withdrawn,398
+LightGBM,Pass,Distinction,115
+LightGBM,Pass,Fail,211
+LightGBM,Pass,Pass,2053
+LightGBM,Pass,Withdrawn,93
+LightGBM,Withdrawn,Distinction,17
+LightGBM,Withdrawn,Fail,289
+LightGBM,Withdrawn,Pass,374
+LightGBM,Withdrawn,Withdrawn,1351
+MLP,Distinction,Distinction,164
+MLP,Distinction,Fail,9
+MLP,Distinction,Pass,423
+MLP,Distinction,Withdrawn,9
+MLP,Fail,Distinction,10
+MLP,Fail,Fail,358
+MLP,Fail,Pass,610
+MLP,Fail,Withdrawn,433
+MLP,Pass,Distinction,107
+MLP,Pass,Fail,176
+MLP,Pass,Pass,2096
+MLP,Pass,Withdrawn,93
+MLP,Withdrawn,Distinction,15
+MLP,Withdrawn,Fail,222
+MLP,Withdrawn,Pass,402
+MLP,Withdrawn,Withdrawn,1392

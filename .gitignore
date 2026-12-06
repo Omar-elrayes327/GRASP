@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# R
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+
+# Generated pipeline artifacts (keep directory placeholders)
+data/processed/*.rds
+data/processed/*.csv
+data/SNA_task/networks/
+data/SNA_task/metrics/
+data/SNA_task/SNA_report.md
+artifacts/models/*
+!artifacts/models/.gitkeep
+!reports/tables/.gitkeep
+!reports/figures/SNA/.gitkeep
+!data/processed/.gitkeep
+!data/SNA_task/.gitkeep
+!data/schemas/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
