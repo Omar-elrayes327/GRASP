@@ -95,3 +95,19 @@ MLP,Withdrawn,Distinction,13
 MLP,Withdrawn,Fail,238
 MLP,Withdrawn,Pass,523
 MLP,Withdrawn,Withdrawn,1257
+GCN (Graph Neural Network),Distinction,Distinction,437
+GCN (Graph Neural Network),Distinction,Fail,44
+GCN (Graph Neural Network),Distinction,Pass,109
+GCN (Graph Neural Network),Distinction,Withdrawn,15
+GCN (Graph Neural Network),Fail,Distinction,173
+GCN (Graph Neural Network),Fail,Fail,582
+GCN (Graph Neural Network),Fail,Pass,307
+GCN (Graph Neural Network),Fail,Withdrawn,349
+GCN (Graph Neural Network),Pass,Distinction,865
+GCN (Graph Neural Network),Pass,Fail,520
+GCN (Graph Neural Network),Pass,Pass,945
+GCN (Graph Neural Network),Pass,Withdrawn,142
+GCN (Graph Neural Network),Withdrawn,Distinction,166
+GCN (Graph Neural Network),Withdrawn,Fail,433
+GCN (Graph Neural Network),Withdrawn,Pass,241
+GCN (Graph Neural Network),Withdrawn,Withdrawn,1191

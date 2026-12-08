@@ -32,8 +32,8 @@ SHAP_SAMPLE = 2000
 def load_comparison(tables_dir: Path) -> pd.DataFrame:
     frames = []
     for mode, file_name, feature_set in (
-        ("traditional", "ml_baseline", "Before SNA"),
-        ("network", "ml_network", "After SNA"),
+        ("traditional", "ml_before_sna", "Before SNA"),
+        ("network", "ml_after_sna", "After SNA"),
     ):
         for cutoff in CUTOFFS:
             frame = pd.read_csv(tables_dir / f"{file_name}_day{cutoff}.csv")
@@ -51,12 +51,16 @@ def compute_gains(comparison: pd.DataFrame, metrics: list[str]) -> pd.DataFrame:
                 (comparison.cutoff == cutoff)
                 & (comparison.feature_set == "Before SNA")
                 & (comparison.model == model)
-            ].iloc[0]
+            ]
             after = comparison.loc[
                 (comparison.cutoff == cutoff)
                 & (comparison.feature_set == "After SNA")
                 & (comparison.model == model)
-            ].iloc[0]
+            ]
+            if before.empty or after.empty:
+                continue  # graph-only models (e.g. GCN) have no Before-SNA run
+            before = before.iloc[0]
+            after = after.iloc[0]
             row = {"cutoff": cutoff, "model": model}
             for metric in metrics:
                 row[f"before_{metric}"] = before[metric]
@@ -80,9 +84,9 @@ def run_shap(root: Path, tables_dir: Path, fig_dir: Path) -> None:
 
 def run_fairness(root: Path, tables_dir: Path) -> None:
     for cutoff in CUTOFFS:
-        results = pd.read_csv(tables_dir / f"ml_network_day{cutoff}.csv")
+        results = pd.read_csv(tables_dir / f"ml_after_sna_day{cutoff}.csv")
         best_model = results.loc[results["macro_f1"].idxmax(), "model"]
-        proba = pd.read_csv(root / "data" / "processed" / f"test_proba_network_day{cutoff}.csv")
+        proba = pd.read_csv(root / "data" / "processed" / f"test_proba_after_sna_day{cutoff}.csv")
         best_internal = MODEL_NAMES_INV[best_model]
         proba_cols = [f"{best_internal}__{cls}" for cls in CLASSES]
         y_proba = proba[proba_cols].to_numpy()
@@ -108,9 +112,10 @@ def write_comparative_report(
     sections = [
         "# Comparative Report: Before SNA vs After SNA\n",
         "Comparison of the six models on traditional features only (Before SNA) "
-        "versus traditional + network features (After SNA), on the identical "
-        "stratified train/test split, at both cutoffs.\n",
-        "## 1. All 24 experiments\n",
+        "versus traditional + network features (After SNA), plus the GCN on the "
+        "student-resource graph, on the identical stratified train/test split, "
+        "at both cutoffs.\n",
+        "## 1. All experiments\n",
         comparison.sort_values(["cutoff", "feature_set", "macro_f1"], ascending=[True, True, False])
         .to_markdown(index=False),
         "\n## 2. Metric gains from network features (After - Before)\n",

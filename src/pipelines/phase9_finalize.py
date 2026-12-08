@@ -10,6 +10,11 @@ reports/final_report.md.
 
 from pathlib import Path
 
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 from src.data_processing.clean import project_root
@@ -20,13 +25,45 @@ from src.visualization.plots import plot_roc_pr
 
 def plot_curves(root: Path, tables_dir: Path, fig_dir: Path) -> None:
     for cutoff in CUTOFFS:
-        results = pd.read_csv(tables_dir / f"ml_network_day{cutoff}.csv")
+        after_results = pd.read_csv(tables_dir / f"ml_after_sna_day{cutoff}.csv")
+        best_after = after_results.loc[after_results["macro_f1"].idxmax(), "model"]
+        after_internal = MODEL_NAMES_INV[best_after]
+        before_results = pd.read_csv(tables_dir / f"ml_before_sna_day{cutoff}.csv")
+        best_before = before_results.loc[before_results["macro_f1"].idxmax(), "model"]
+        before_internal = MODEL_NAMES_INV[best_before]
+        before = pd.read_csv(root / "data" / "processed" / f"test_proba_before_sna_day{cutoff}.csv")
+        after = pd.read_csv(root / "data" / "processed" / f"test_proba_after_sna_day{cutoff}.csv")
+        plot_roc_pr(before, after, before_internal, after_internal, cutoff, fig_dir)
+        print(f"Day {cutoff}: ROC/PR curves for {best_before} (Before) vs "
+              f"{best_after} (After) saved")
+
+
+def plot_confusion_matrices(tables_dir: Path, fig_dir: Path) -> None:
+    """Row-normalized confusion-matrix heatmaps for the best After-SNA model."""
+    for cutoff in CUTOFFS:
+        results = pd.read_csv(tables_dir / f"ml_after_sna_day{cutoff}.csv")
         best_model = results.loc[results["macro_f1"].idxmax(), "model"]
-        best_internal = MODEL_NAMES_INV[best_model]
-        before = pd.read_csv(root / "data" / "processed" / f"test_proba_traditional_day{cutoff}.csv")
-        after = pd.read_csv(root / "data" / "processed" / f"test_proba_network_day{cutoff}.csv")
-        plot_roc_pr(before, after, best_internal, cutoff, fig_dir)
-        print(f"Day {cutoff}: ROC/PR curves for {best_model} saved")
+        conf = pd.read_csv(tables_dir / f"confusion_after_sna_day{cutoff}.csv")
+        conf = conf.loc[conf["model"] == best_model]
+        matrix = conf.pivot(index="true", columns="predicted", values="count")
+        matrix = matrix.reindex(index=CLASSES, columns=CLASSES, fill_value=0)
+        norm = matrix.div(matrix.sum(axis=1), axis=0).to_numpy() * 100
+        fig, ax = plt.subplots(figsize=(7, 6))
+        im = ax.imshow(norm, cmap="Blues", vmin=0, vmax=100)
+        ax.set_xticks(range(len(CLASSES)), CLASSES, rotation=25)
+        ax.set_yticks(range(len(CLASSES)), CLASSES)
+        ax.set_xlabel("Predicted")
+        ax.set_ylabel("Actual")
+        for i in range(len(CLASSES)):
+            for j in range(len(CLASSES)):
+                ax.text(j, i, f"{norm[i, j]:.1f}%\n(n={matrix.iloc[i, j]})",
+                        ha="center", va="center", fontsize=8)
+        fig.colorbar(im, label="Share of actual class (%)")
+        ax.set_title(f"Day {cutoff} — {best_model} (After SNA): confusion matrix")
+        fig.tight_layout()
+        fig.savefig(fig_dir / f"confusion_best_after_sna_day{cutoff}.png", dpi=150)
+        plt.close(fig)
+        print(f"Day {cutoff}: confusion matrix for {best_model} saved")
 
 
 def write_final_report(
@@ -156,6 +193,7 @@ def main() -> None:
     fig_dir.mkdir(parents=True, exist_ok=True)
 
     plot_curves(root, tables_dir, fig_dir)
+    plot_confusion_matrices(tables_dir, fig_dir)
 
     comparison = load_comparison(tables_dir)
     ranking = pd.read_csv(tables_dir / "model_ranking.csv")

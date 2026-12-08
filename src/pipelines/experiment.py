@@ -34,11 +34,14 @@ MODEL_NAMES = {
     "xgboost": "XGBoost",
     "lightgbm": "LightGBM",
     "mlp": "MLP",
+    "gcn": "GCN (Graph Neural Network)",
 }
 MODEL_NAMES_INV = {display: internal for internal, display in MODEL_NAMES.items()}
 KEY_AND_TARGET = set(KEY_COLS) | {"final_result", SPLIT_COL}
 NETWORK_PREFIXES = ("ss_", "sr_")
-MODE_FILE_NAMES = {"traditional": "ml_baseline", "network": "ml_network"}
+MODE_FILE_NAMES = {"traditional": "ml_before_sna", "network": "ml_after_sna"}
+CONFUSION_FILE_NAMES = {"traditional": "confusion_before_sna", "network": "confusion_after_sna"}
+PROBA_FILE_NAMES = {"traditional": "test_proba_before_sna", "network": "test_proba_after_sna"}
 
 
 def select_feature_columns(features: pd.DataFrame, mode: str) -> list[str]:
@@ -125,25 +128,27 @@ def run_experiment(root: Path, cutoff: int, mode: str) -> pd.DataFrame:
     file_name = MODE_FILE_NAMES[mode]
     results.to_csv(root / "reports" / "tables" / f"{file_name}_day{cutoff}.csv", index=False)
     pd.concat(confusions, ignore_index=True).to_csv(
-        root / "reports" / "tables" / f"confusion_{mode}_day{cutoff}.csv", index=False
+        root / "reports" / "tables" / f"{CONFUSION_FILE_NAMES[mode]}_day{cutoff}.csv",
+        index=False,
     )
 
     proba_table = test[KEY_COLS + ["final_result"]].copy()
     for col, values in test_proba_cols.items():
         proba_table[col] = values
     proba_table.to_csv(
-        root / "data" / "processed" / f"test_proba_{mode}_day{cutoff}.csv", index=False
+        root / "data" / "processed" / f"{PROBA_FILE_NAMES[mode]}_day{cutoff}.csv",
+        index=False,
     )
 
     # Full-data class probabilities from the best model (by macro F1).
     features = prepared["features"]
     preprocessor = prepared["preprocessor"]
     best_name = results.loc[results["macro_f1"].idxmax(), "model"]
-    best_model = build_models()[best_name].fit(X_train, y_train)
+    best_model = build_models()[MODEL_NAMES_INV[best_name]].fit(X_train, y_train)
     X_full = preprocessor.transform(features[feature_cols])
     full_proba = best_model.predict_proba(X_full)
     predictions = features[KEY_COLS + [SPLIT_COL, "final_result"]].copy()
-    predictions["model"] = MODEL_NAMES[best_name]
+    predictions["model"] = best_name
     for i, cls in enumerate(CLASSES):
         predictions[f"prob_{cls}"] = full_proba[:, i]
     predictions["predicted"] = np.asarray(CLASSES)[best_model.predict(X_full)]
