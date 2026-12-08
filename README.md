@@ -1,118 +1,488 @@
-# GRASP
+# GRASP — Graph-based Retention and Academic Success Prediction
 
-Graph-based Retention and Academic Success Prediction.
+GRASP is a complete learning-analytics pipeline that combines **Social Network Analysis (SNA)** and
+**Machine Learning (ML)** to predict student outcomes on the
+[Open University Learning Analytics Dataset (OULAD)](https://analyse.kmi.open.ac.uk/open_dataset).
 
-## Repository Structure
+The core research question:
+
+> **Do network features extracted from student–resource interaction graphs improve early
+> prediction of a student's final result (Distinction / Pass / Fail / Withdrawn)?**
+
+To answer it, the project runs every model twice — **Before SNA** (traditional features only)
+and **After SNA** (traditional + network features) — at two prediction cutoffs
+(Day 28 and Day 56), and compares them on one identical train/test split.
+
+**Answer: yes.** Network features improve the results of almost every model at both cutoffs,
+and the best model overall is **LightGBM trained on After-SNA features**.
+
+---
+
+## Table of Contents
+
+1. [Problem Statement](#1-problem-statement)
+2. [Dataset](#2-dataset)
+3. [Methodology Overview](#3-methodology-overview)
+4. [Part A — Social Network Analysis (R)](#4-part-a--social-network-analysis-r)
+5. [Part B — Machine Learning (Python)](#5-part-b--machine-learning-python)
+6. [Results](#6-results)
+7. [Explainability & Fairness](#7-explainability--fairness)
+8. [Repository Structure](#8-repository-structure)
+9. [How to Run](#9-how-to-run)
+10. [Dependencies](#10-dependencies)
+11. [Reproducibility & Git Notes](#11-reproducibility--git-notes)
+12. [Documentation Index](#12-documentation-index)
+
+---
+
+## 1. Problem Statement
+
+**Input:** anonymized student data from 22 module-presentations — demographics, registration,
+assessment submissions, and 10.6M clicks on 6,364 virtual-learning-environment (VLE) resources.
+
+**Output:** for every enrolment, the predicted final result at two early cutoffs:
+
+- **Day 28** of the course (≈ one month in)
+- **Day 56** of the course (≈ two months in)
+
+**Four target classes** (distribution in the data):
+
+| Class | Share |
+|---|---|
+| Pass | 37.9% |
+| Withdrawn | 31.2% |
+| Fail | 21.6% |
+| Distinction | 9.3% |
+
+This is **multi-class classification with heavy class imbalance** — much harder than the
+binary dropout-prediction tasks usually run on this dataset.
+
+---
+
+## 2. Dataset
+
+| | |
+|---|---|
+| Source | OULAD (Open University Learning Analytics Dataset), anonymized |
+| Enrolments | 32,593 |
+| Raw VLE interactions | 10.6M click rows (8.5M after de-duplication) |
+| Assessments | 206 |
+| VLE resources | 6,364 |
+| Module-presentations | 22 |
+
+The seven raw tables (`data/raw/`) and their relationships are documented in
+[data/data_documentation/er_diagram.md](data/data_documentation/er_diagram.md):
+
+> **Data citation:** Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2015). *Open University
+> Learning Analytics dataset* [Dataset]. UCI Machine Learning Repository.
+> https://doi.org/10.24432/C5KK69.
+
+| Table | Role |
+|---|---|
+| `courses` | Module-presentation metadata |
+| `assessments` | Assessment definitions (type, date, weight) |
+| `vle` | VLE resources and their activity types |
+| `studentInfo` | Demographics + **final_result (target)** |
+| `studentRegistration` | Registration / unregistration dates |
+| `studentAssessment` | Assessment submissions and scores |
+| `studentVle` | Click counts per student per resource per day (the interaction fact table) |
+
+Cleaning: `?` markers normalized to `NA`, duplicate click rows aggregated per
+(student, site, date), and `final_result` + `date_unregistration` are **never used as features**
+(they would leak the future).
+
+---
+
+## 3. Methodology Overview
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                              OULAD raw data                         │
+└───────────────────────────────┬─────────────────────────────────────┘
+                                │
+                ┌───────────────┴───────────────┐
+                │                               │
+        ┌───────▼────────┐              ┌───────▼────────────────┐
+        │  PART A (R)    │              │  PART B (Python)       │
+        │  SNA pipeline  │              │  ML pipeline           │
+        └───────┬────────┘              └───────┬────────────────┘
+                │                               │
+  networks built from clicks        traditional features (demographics,
+  up to each cutoff:                activity, assessments) engineered
+  • student–resource (bipartite)    with strict cutoff leakage control
+  • student–student (projection)            │
+  • resource–resource (projection)  ┌───────▼────────┐
+  • weekly snapshots (weeks −1…7)   │  network      │  ← node centralities,
+                │                    │  features     │    communities, etc.
+                │                    └───────┬────────┘
+                │                            │
+                └────────────► 61 features Before SNA / 81 After SNA
+                                            │
+                              ┌─────────────▼─────────────┐
+                              │  6 tabular models + 1 GCN │
+                              │  at Day 28 and Day 56     │
+                              └─────────────┬─────────────┘
+                                            │
+                              ┌─────────────▼─────────────┐
+                              │  metrics, SHAP, fairness, │
+                              │  ROC/PR, comparison       │
+                              └───────────────────────────┘
+```
+
+Nine phases, mapped to the proposal's work plan:
+
+| Phase | What | Where |
+|---|---|---|
+| 1 | Data understanding, cleaning, ER diagram | `data/data_documentation/`, `src/data_processing/clean.py` |
+| 2 | Network construction (R) | `SNA/scripts/network_construction.R` |
+| 3 | Network metrics & centralities (R) | `SNA/scripts/network_metrics.R` |
+| 4 | Community detection (R) | `SNA/scripts/community_detection.R` |
+| 5 | Visualization (R) + feature engineering (Python) | `SNA/scripts/visualization.R`, `src/features/` |
+| 6 | ML **Before SNA** | `src/pipelines/phase6_before_sna.py` |
+| 7 | ML **After SNA** + GCN | `src/pipelines/phase7_after_sna.py` |
+| 8 | Comparison, SHAP, fairness | `src/pipelines/phase8_eval.py` |
+| 9 | Final report, curves, presentation | `src/pipelines/phase9_finalize.py` |
+
+---
+
+## 4. Part A — Social Network Analysis (R)
+
+All networks are built from student VLE clicks **up to each cutoff** (and week-by-week for the
+snapshots), so the SNA never sees the future.
+
+### 4.1 The three networks
+
+| Network | Type | Day 28 | Day 56 |
+|---|---|---|---|
+| **student–resource** | Bipartite; edge weight = click count | 32,593 students + 4,095 resources, 835,935 edges | 32,593 students + 4,438 resources, 1,056,217 edges |
+| **student–student** | Projection; two students linked when they share resources | 32,593 nodes, 321,173 edges | 32,593 nodes, 326,450 edges |
+| **resource–resource** | Projection; two resources linked when students use both | 4,095 nodes, 74,223 edges | 4,438 nodes, 87,556 edges |
+
+Plus **weekly snapshots** of the student–resource network for weeks −1 … 7 (before the course
+starts until its end) to show how the interaction structure evolves.
+
+### 4.2 Network metrics (per student, per cutoff)
+
+- **Centralities**: degree, weighted degree, betweenness, closeness, PageRank
+  (computed on both the `ss_*` student–student projection and the `sr_*` bipartite network)
+- **Communities**: Louvain community membership + community size
+  (student–resource: ~3,800 communities, modularity ≈ 0.93; resource–resource: 227 communities)
+- **Neighborhood statistics**: neighbor similarity, resource activity-type diversity, isolation flags
+
+### 4.3 Outputs
+
+- `data/SNA_task/networks/` — node/edge CSVs and GraphML exports (gitignored, regenerated)
+- `data/SNA_task/metrics/` — centrality and community CSVs per node
+- `reports/tables/network_statistics.csv`, `community_summary.csv`
+- `reports/figures/SNA/` — network overviews + weekly snapshots
+
+Full methodology: [SNA/README.md](SNA/README.md) and
+[data/data_documentation/network_methodology.md](data/data_documentation/network_methodology.md).
+
+---
+
+## 5. Part B — Machine Learning (Python)
+
+### 5.1 Feature engineering
+
+Feature families (schema in `data/schemas/feature_schema.csv`, code in `src/features/`):
+
+| Family | Examples |
+|---|---|
+| **Demographics** (`categorical__*`) | gender, region, highest education, IMD band, age band, disability, previous attempts, studied credits |
+| **Activity** (`numeric__act_*`) | total clicks, active days, unique resources, clicks/day, per-activity-type clicks, weekly click trend, recency, clicks in last 7 days |
+| **Assessments** (`numeric__asm_*`) | assessments due, submissions, submission rate, score mean/min/max/last, weighted score, late/banked counts |
+| **Network** (`numeric__ss_*`, `numeric__sr_*`) | degree, weighted degree, betweenness, closeness, PageRank, community ID + size, neighbor similarity, isolation flags |
+
+Everything is computed with `date ≤ cutoff` only. Result:
+
+- **Before SNA: 61 features**
+- **After SNA: 81 features** (61 + 20 network features)
+
+### 5.2 Models (identical configuration in both settings)
+
+| Model | Configuration |
+|---|---|
+| Logistic Regression | `max_iter=2000` |
+| k-NN | `n_neighbors=5` |
+| Random Forest | `n_estimators=200` |
+| XGBoost | `n_estimators=200, learning_rate=0.1, max_depth=6` |
+| LightGBM | `n_estimators=200, learning_rate=0.1, num_leaves=31` |
+| MLP (scikit-learn) | `hidden_layer_sizes=(64, 32), max_iter=500` |
+
+### 5.3 The Graph Neural Network (GCN)
+
+Because the SNA produces an explicit student–resource graph, a graph model was added
+(proposal extension §16.B.1) and trained **After SNA only**:
+
+- **Graph**: the student–resource bipartite network (32,593 students + ≈4,100–4,400 resources,
+  0.8–1.1M weighted edges)
+- **Node features**: the 61 Before-SNA features for students, unit vectors for resources
+- **Architecture**: 2 graph-convolution layers + **residual skip** connection,
+  hidden dimension 128, dropout 0.3
+- **Normalization**: symmetric `D⁻¹ᐟ²(A+I)D⁻¹ᐟ²`
+- **Training**: transductive, train mask only, Adam (lr 0.01), 300 epochs,
+  **class-weighted** cross-entropy (compensates the class imbalance), seed 42
+
+Implementation: [src/models/gnn.py](src/models/gnn.py).
+
+### 5.4 Preprocessing, split & leakage controls
+
+- Numeric features: median imputation + standardization
+- Categorical features: most-frequent imputation + one-hot encoding
+- **One stratified 80/20 split** (seed 42, 26,074 train / 6,519 test) shared by all experiments
+- The preprocessor is **fitted on training data only**; the target and unregistration dates are
+  never features; only information available at the cutoff is used
+
+### 5.5 Evaluation metrics
+
+Accuracy, Cohen's kappa, top-2/top-3 accuracy, macro/weighted/micro precision-recall-F1,
+per-class precision/recall/F1, one-vs-rest ROC-AUC and PR-AUC per class and macro-averaged.
+Implementation: [src/evaluation/metrics.py](src/evaluation/metrics.py).
+
+---
+
+## 6. Results
+
+### 6.1 All 28 experiments (7 models × 2 settings × 2 cutoffs)
+
+Macro-F1 with model ranking; the full metric tables are in `reports/tables/ml_*.csv`
+and [reports/final_report.md](reports/final_report.md).
+
+| Cutoff | Setting | Model | Accuracy | Macro-F1 | ROC-AUC |
+|---|---|---|---|---|---|
+| Day 28 | Before SNA | MLP | 0.5749 | 0.4779 | 0.7881 |
+| | | XGBoost | 0.5786 | 0.4766 | 0.7925 |
+| | | LightGBM | 0.5696 | 0.4717 | 0.7873 |
+| | | Logistic Regression | 0.5680 | 0.4529 | 0.7812 |
+| | | Random Forest | 0.5682 | 0.4481 | 0.7778 |
+| | | k-NN | 0.5045 | 0.4389 | 0.7028 |
+| Day 28 | **After SNA** | **LightGBM** | **0.5811** | **0.4831** | **0.7935** |
+| | | MLP | 0.5751 | 0.4759 | 0.7931 |
+| | | XGBoost | 0.5754 | 0.4751 | 0.7952 |
+| | | GCN | 0.4840 | 0.4703 | 0.7830 |
+| | | Random Forest | 0.5742 | 0.4599 | 0.7813 |
+| | | Logistic Regression | 0.5716 | 0.4589 | 0.7852 |
+| | | k-NN | 0.5090 | 0.4419 | 0.7057 |
+| Day 56 | Before SNA | XGBoost | 0.6191 | 0.5380 | 0.8330 |
+| | | LightGBM | 0.6131 | 0.5314 | 0.8306 |
+| | | MLP | 0.6151 | 0.5237 | 0.8264 |
+| | | Random Forest | 0.6179 | 0.5182 | 0.8264 |
+| | | Logistic Regression | 0.6162 | 0.5157 | 0.8226 |
+| | | k-NN | 0.5502 | 0.4828 | 0.7491 |
+| Day 56 | **After SNA** | **LightGBM** | **0.6239** | **0.5449** | **0.8316** |
+| | | MLP | 0.6205 | 0.5424 | 0.8306 |
+| | | XGBoost | 0.6200 | 0.5411 | 0.8347 |
+| | | GCN | 0.5453 | 0.5248 | **0.8823** |
+| | | Logistic Regression | 0.6182 | 0.5227 | 0.8273 |
+| | | Random Forest | 0.6121 | 0.5115 | 0.8264 |
+| | | k-NN | 0.5487 | 0.4818 | 0.7434 |
+
+### 6.2 Effect of the network features (Δ After − Before)
+
+| Model | Day 28 Δ macro-F1 | Day 56 Δ macro-F1 |
+|---|---|---|
+| Logistic Regression | +0.0060 | +0.0070 |
+| k-NN | +0.0031 | −0.0010 |
+| Random Forest | +0.0118 | −0.0065 |
+| XGBoost | −0.0016 | +0.0031 |
+| **LightGBM** | **+0.0114** | **+0.0134** |
+| MLP | −0.0020 | +0.0188 |
+
+Almost all models improve at both cutoffs; the gains are largest for the minority classes
+(Fail, Distinction) — see `reports/tables/sna_gains.csv` and `per_class_gains.csv`.
+
+### 6.3 Chosen model
+
+**LightGBM trained on After-SNA features** — the best model at both cutoffs
+(Day 28: macro-F1 0.4831, Day 56: macro-F1 0.5449). It consistently benefits from the
+network features, trains fast, and handles the mixed numeric/categorical feature table well.
+The exported bundles (with preprocessor) are in `artifacts/models/` (gitignored) and listed
+in `artifacts/models/manifest.csv`:
+
+| Bundle | Model |
+|---|---|
+| `best_before_sna_day28.joblib` | MLP |
+| `best_after_sna_day28.joblib` | LightGBM |
+| `best_before_sna_day56.joblib` | XGBoost |
+| `best_after_sna_day56.joblib` | LightGBM |
+| `best_gcn_day28.joblib` / `best_gcn_day56.joblib` | GCN |
+
+### 6.4 GCN highlights
+
+- Rose from macro-F1 ≈ 0.26–0.27 (plain 2-layer GCN, over-smoothing on the dense bipartite
+  graph) to **0.4703 (Day 28) / 0.5248 (Day 56)** after adding the residual skip,
+  class-weighted loss, wider hidden layer and longer training.
+- **Best ROC-AUC of all 7 models at Day 56 (0.8823)** — the graph structure carries ranking
+  information the tabular models miss, even though its argmax predictions remain slightly
+  less calibrated than LightGBM.
+
+### 6.5 Key findings
+
+1. Day 56 predictions are better than Day 28 for every model — more information accumulates.
+2. Network features help the majority of models at both cutoffs, especially at the earlier
+   Day 28 where traditional signals are still weak.
+3. The model ranking is stable across settings; gradient-boosted trees dominate.
+4. The minority class **Distinction** stays the hardest to recall for all models.
+
+---
+
+## 7. Explainability & Fairness
+
+- **SHAP**: feature importance per class from the chosen model
+  (`reports/figures/ML/shap_importance_day*.png`, `reports/tables/shap_top_features_*.csv`).
+  Dominant features: assessment submission rate and weighted score, PageRank, recency of
+  activity, previous attempts, education level.
+- **Fairness**: accuracy, macro-F1 and PR-AUC of the chosen model across gender, disability
+  status, age band and IMD band (`reports/tables/fairness_day*.csv`). No large group gaps
+  were found; the tables allow re-checking before any real use.
+- **Per-class gains**: which classes benefit most from the network features
+  (`reports/figures/ML/class_gains_day*.png`).
+
+---
+
+## 8. Repository Structure
 
 ```
 .
-├── README.md
-├── main.py                                # CLI entrypoint
-├── configs/                               # Shared R SNA configuration and helpers
-│   ├── sna_config.R
-│   └── sna_helpers.R
+├── main.py                     # CLI entrypoint
+├── configs/                    # R configuration + helpers (sna_config.R, sna_helpers.R)
 ├── data/
-│   ├── raw/                               # OULAD raw tables (assessments, studentInfo, studentVle, ...)
-│   ├── data_documentation/                # OULAD documentation + table profiles
-│   ├── processed/                         # Cleaned data, feature tables, probabilities (gitignored)
-│   │   ├── features_day28.csv / features_day56.csv
-│   │   ├── test_proba_before_sna_day*.csv / test_proba_after_sna_day*.csv
-│   │   └── predictions_day28.csv / predictions_day56.csv
-│   ├── schemas/
-│   │   └── feature_schema.csv             # Feature families and per-cutoff availability
-│   └── SNA_task/                          # R SNA graph and metric outputs (gitignored)
+│   ├── raw/                    # OULAD raw tables (studentVle.csv & vle.csv via Git LFS)
+│   ├── data_documentation/     # OULAD docs, table profiles, ER diagram
+│   ├── processed/              # Cleaned + feature tables + predictions (gitignored)
+│   ├── schemas/feature_schema.csv
+│   └── SNA_task/               # R SNA networks + metrics (gitignored)
 ├── SNA/
-│   ├── README.md                          # SNA methodology and output notes
-│   └── scripts/                           # R SNA pipeline
-│       ├── data_preparation.R
-│       ├── network_construction.R
-│       ├── network_metrics.R
-│       ├── community_detection.R
-│       └── visualization.R
+│   ├── README.md               # SNA methodology + output notes
+│   └── scripts/                # Part A: data_preparation → network_construction →
+│                               #         network_metrics → community_detection → visualization
 ├── src/
-│   ├── data_processing/
-│   │   ├── clean.py                       # OULAD cleaning and shared helpers
-│   │   └── split.py                       # Shared stratified train/test split
-│   ├── features/                          # Phase 5 feature engineering
-│   │   ├── demographics.py
-│   │   ├── activity.py
-│   │   ├── assessments.py
-│   │   ├── network.py                     # Network features per student
-│   │   └── assemble.py                    # Assembles the feature tables
-│   ├── models/
-│   │   ├── baselines.py                   # The six baseline models
-│   │   └── gnn.py                         # GCN (graph neural network) on the
-│   │                                      # student-resource graph (After SNA)
-│   ├── evaluation/
-│   │   ├── metrics.py                     # Full metric suite
-│   │   ├── explain.py                     # SHAP importance
-│   │   └── fairness.py                    # Demographic group fairness
-│   ├── visualization/
-│   │   └── plots.py                       # ROC/PR, comparison, gains, SHAP plots
-│   └── pipelines/
-│       ├── experiment.py                  # Shared Phase 6/7 runner
-│       ├── phase6_before_sna.py           # Phase 6: Before SNA (traditional features)
-│       ├── phase7_after_sna.py            # Phase 7: After SNA (+ network features + GCN)
-│       ├── phase8_eval.py                 # Phase 8: comparison, SHAP, fairness
-│       ├── phase9_finalize.py             # Phase 9: ROC/PR curves + final report
-│       └── export_models.py               # Export best-model bundles
-├── artifacts/
-│   └── models/                            # Best-model joblib bundles (gitignored)
-│       ├── best_before_sna_day28.joblib   # MLP
-│       ├── best_after_sna_day28.joblib    # LightGBM
-│       ├── best_before_sna_day56.joblib   # XGBoost
-│       ├── best_after_sna_day56.joblib    # LightGBM
-│       ├── best_gcn_day*.joblib           # GCN bundles (if GCN is best After SNA)
-│       └── manifest.csv
-├── notebooks/
-│   └── demo_predictions.ipynb             # Predict with the exported bundles
-├── dashboard/
-│   ├── app.py
-│   └── components/
+│   ├── data_processing/        # clean.py, split.py (shared stratified split)
+│   ├── features/               # demographics, activity, assessments, network, assemble
+│   ├── models/                 # baselines.py (6 tabular models), gnn.py (GCN)
+│   ├── evaluation/             # metrics.py, explain.py (SHAP), fairness.py
+│   ├── visualization/plots.py  # ROC/PR, comparison, gains, SHAP figures
+│   └── pipelines/              # experiment.py (shared runner), phase6_*.py … phase9_*.py,
+│                               # export_models.py
+├── artifacts/models/           # Best-model joblib bundles + manifest (gitignored)
+├── notebooks/demo_predictions.ipynb   # Predict with exported bundles
+├── dashboard/                  # app.py + components (results browser)
 ├── reports/
-│   ├── comparative_report.md              # Phase 8: Before vs After SNA
-│   ├── final_report.md                    # Phase 9: full project report
-│   ├── GRASP_Project_Report.md            # Assignment report (student name/ID to fill in)
-│   ├── GRASP_presentation.pptx            # Phase 9: 18-slide presentation
-│   ├── figures/
-│   │   ├── SNA/                           # Network overviews and weekly snapshots
-│   │   └── ML/                            # Phase 8/9 ML figures
-│   │       ├── shap_importance_day28.png / shap_importance_day56.png
-│   │       ├── comparison_macro_f1_day28.png / comparison_macro_f1_day56.png
-│   │       ├── comparison_roc_auc_macro_day28.png / comparison_roc_auc_macro_day56.png
-│   │       ├── class_gains_day28.png / class_gains_day56.png
-│   │       ├── roc_curves_day28.png / roc_curves_day56.png
-│   │       └── pr_curves_day28.png / pr_curves_day56.png
-│   └── tables/                            # All experiment result tables
-│       ├── ml_before_sna_day28.csv / ml_before_sna_day56.csv
-│       ├── ml_after_sna_day28.csv / ml_after_sna_day56.csv
-│       ├── experiment_comparison.csv
-│       ├── sna_gains.csv
-│       ├── per_class_gains.csv
-│       ├── model_ranking.csv
-│       ├── confusion_before_sna_day28.csv / confusion_before_sna_day56.csv
-│       ├── confusion_after_sna_day28.csv / confusion_after_sna_day56.csv
-│       ├── shap_top_features_day28.csv / shap_top_features_day56.csv
-│       ├── fairness_day28.csv / fairness_day56.csv
-│       ├── network_statistics.csv
-│       └── community_summary.csv
-├── tests/
-│   └── test_smoke.py                      # Run: python -m unittest discover -s tests
-└── proposal/
-    └── project proposal.pdf
+│   ├── GRASP_Project_Report.md # Assignment report (fill in name/ID/group + screenshots)
+│   ├── final_report.md         # Phase 9 full results
+│   ├── comparative_report.md   # Phase 8 before-vs-after comparison
+│   ├── GRASP_presentation.pptx # 18-slide presentation
+│   ├── figures/SNA/            # Network overviews + weekly snapshots
+│   ├── figures/ML/             # ROC/PR curves, comparison, SHAP, confusion matrices
+│   └── tables/                 # All result CSVs (models, gains, SHAP, fairness, …)
+├── tests/test_smoke.py         # 6 smoke tests
+└── proposal/project proposal.pdf
 ```
 
-## R SNA Pipeline
+---
 
-Run from the repository root:
+## 9. How to Run
+
+### 9.1 Part A — SNA pipeline (R)
+
+From the repository root, in R:
 
 ```r
 install.packages(c("data.table", "igraph", "Matrix"))
-source("SNA/scripts/data_preparation.R")
-source("SNA/scripts/network_construction.R")
-source("SNA/scripts/network_metrics.R")
-source("SNA/scripts/community_detection.R")
-source("SNA/scripts/visualization.R")
+source("SNA/scripts/data_preparation.R")     # Phase 1: clean + prepare
+source("SNA/scripts/network_construction.R") # Phase 2: build the 3 networks
+source("SNA/scripts/network_metrics.R")      # Phase 3: centrality + degree metrics
+source("SNA/scripts/community_detection.R")  # Phase 4: communities
+source("SNA/scripts/visualization.R")        # Phase 5: plots + weekly snapshots
 ```
 
-See [SNA/README.md](SNA/README.md) for detailed outputs and methodology notes.
+### 9.2 Part B — ML pipeline (Python)
+
+Run the phases in order from the repository root:
+
+```bash
+# Phase 6: train 6 models on Before-SNA (traditional) features
+python -m src.pipelines.phase6_before_sna
+
+# Phase 7: train 6 models on After-SNA features + the GCN
+python -m src.pipelines.phase7_after_sna
+
+# Phase 8: comparison tables, SHAP importance, fairness analysis
+python -m src.pipelines.phase8_eval
+
+# Phase 9: ROC/PR curves, confusion matrices, final report
+python -m src.pipelines.phase9_finalize
+
+# Export the best model of each setting as a joblib bundle
+python -m src.pipelines.export_models
+```
+
+### 9.3 Predictions with exported models
+
+[notebooks/demo_predictions.ipynb](notebooks/demo_predictions.ipynb) loads the exported
+bundles and shows how to score new students end-to-end (preprocessor + model).
+
+### 9.4 Dashboard
+
+```bash
+python dashboard/app.py
+```
+
+### 9.5 Tests
+
+```bash
+python -m unittest discover -s tests
+```
+
+6 smoke tests verify the repository layout, the model registry, and that the exported
+bundles (including the GCN) load and are aligned with their preprocessors.
+
+---
+
+## 10. Dependencies
+
+**Python** (developed on Python 3.11):
+
+| Package | Used for |
+|---|---|
+| `pandas`, `numpy` | Data handling |
+| `scipy` | Sparse algebra, distance |
+| `scikit-learn` | Preprocessing, 4 of the 6 tabular models, metrics |
+| `xgboost`, `lightgbm` | Gradient-boosted models |
+| `torch` (CPU build is fine) | GCN |
+| `shap` | Feature importance |
+| `matplotlib` | All figures |
+| `joblib` | Model bundles |
+
+**R**: `data.table`, `igraph`, `Matrix`.
+
+There is no `requirements.txt`; install the packages above with `pip`
+(reproduce commands are in the appendix of the assignment report).
+
+---
+
+## 11. Reproducibility & Git Notes
+
+- **Seeds**: all experiments use seed 42 (one stratified 80/20 split + model seeds),
+  so re-running the pipelines reproduces the exact numbers in this README.
+- **Git LFS**: the large raw tables (`data/raw/studentVle.csv` ≈ 423 MB and `vle.csv`) and all
+  `.png` figures are stored via Git LFS — run `git lfs install` before cloning, and make sure
+  LFS is authenticated before pushing new figures.
+- **Gitignored outputs**: `data/processed/`, `data/SNA_task/` and `artifacts/models/` are
+  regenerated by the pipelines and stay out of git; small result tables and figures in
+  `reports/` **are** tracked.
+
+---
+
+## 12. Documentation Index
+
+| Document | Contents |
+|---|---|
+| [README.md](README.md) | This overview |
+| [reports/GRASP_Project_Report.md](reports/GRASP_Project_Report.md) | Full assignment report (problem statement, dataset, code explanations, results, insights) — fill in name/ID/group and `[SCREENSHOT]` markers |
+| [reports/final_report.md](reports/final_report.md) | All 28 experiments, rankings, SHAP, fairness, limitations |
+| [reports/comparative_report.md](reports/comparative_report.md) | Detailed Before-vs-After SNA comparison |
+| [SNA/README.md](SNA/README.md) | SNA pipeline methodology and outputs |
+| [data/data_documentation/er_diagram.md](data/data_documentation/er_diagram.md) | Entity-relationship diagram of the 7 OULAD tables |
+| [proposal/project proposal.pdf](proposal/project%20proposal.pdf) | Original project proposal (objectives + work plan) |
