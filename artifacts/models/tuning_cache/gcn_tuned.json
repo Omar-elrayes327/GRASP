@@ -1,0 +1,10 @@
+{
+  "config": {
+    "hidden": 128,
+    "dropout": 0.3,
+    "lr": 0.005,
+    "epochs": 300
+  },
+  "val_macro_f1": 0.4642744857492148,
+  "tuned_on": "day28 validation split"
+}

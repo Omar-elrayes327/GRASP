@@ -1,0 +1,25 @@
+cutoff,feature_set,model,params,cv_macro_f1_mean,cv_macro_f1_std
+28,After SNA,knn,"{""n_neighbors"": 11, ""weights"": ""uniform""}",0.448978,0.004889
+28,After SNA,lightgbm,"{""learning_rate"": 0.05, ""n_estimators"": 300, ""num_leaves"": 31}",0.476483,0.008463
+28,After SNA,logistic_regression,"{""C"": 1.0}",0.464059,0.006413
+28,After SNA,mlp,"{""hidden_layer_sizes"": [128, 64]}",0.475853,0.010676
+28,After SNA,random_forest,"{""max_depth"": null, ""min_samples_split"": 2}",0.455754,0.002232
+28,After SNA,xgboost,"{""learning_rate"": 0.1, ""max_depth"": 4, ""n_estimators"": 300}",0.482813,0.008965
+28,Before SNA,knn,"{""n_neighbors"": 7, ""weights"": ""uniform""}",0.448813,0.004078
+28,Before SNA,lightgbm,"{""learning_rate"": 0.1, ""n_estimators"": 300, ""num_leaves"": 31}",0.474455,0.004822
+28,Before SNA,logistic_regression,"{""C"": 10.0}",0.452915,0.005042
+28,Before SNA,mlp,"{""hidden_layer_sizes"": [64, 32]}",0.468004,0.013092
+28,Before SNA,random_forest,"{""max_depth"": null, ""min_samples_split"": 5, ""n_estimators"": 300}",0.455369,0.003146
+28,Before SNA,xgboost,"{""learning_rate"": 0.1, ""max_depth"": 6, ""n_estimators"": 300}",0.481496,0.0061
+56,After SNA,knn,"{""n_neighbors"": 7, ""weights"": ""uniform""}",0.490124,0.009442
+56,After SNA,lightgbm,"{""learning_rate"": 0.05, ""n_estimators"": 300, ""num_leaves"": 31}",0.539227,0.004447
+56,After SNA,logistic_regression,"{""C"": 10.0}",0.520535,0.007423
+56,After SNA,mlp,"{""hidden_layer_sizes"": [128, 64]}",0.53539,0.009107
+56,After SNA,random_forest,"{""max_depth"": null, ""min_samples_split"": 5}",0.517348,0.005885
+56,After SNA,xgboost,"{""learning_rate"": 0.05, ""max_depth"": 6, ""n_estimators"": 300}",0.539523,0.005208
+56,Before SNA,knn,"{""n_neighbors"": 7, ""weights"": ""uniform""}",0.493473,0.006066
+56,Before SNA,lightgbm,"{""learning_rate"": 0.1, ""n_estimators"": 300, ""num_leaves"": 31}",0.539046,0.007927
+56,Before SNA,logistic_regression,"{""C"": 10.0}",0.508001,0.006782
+56,Before SNA,mlp,"{""hidden_layer_sizes"": [128, 64]}",0.531083,0.006324
+56,Before SNA,random_forest,"{""max_depth"": null, ""min_samples_split"": 2}",0.515264,0.004013
+56,Before SNA,xgboost,"{""learning_rate"": 0.1, ""max_depth"": 4, ""n_estimators"": 300}",0.54124,0.006396

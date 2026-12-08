@@ -2,7 +2,9 @@
 
 For each cutoff and feature mode it:
 - fits preprocessing on the training split only,
-- trains the six models,
+- tunes each model's hyperparameters with stratified 5-fold CV on the training
+  split only (results cached; see src/models/tuning.py),
+- trains the six models with their tuned parameters,
 - evaluates the full metric suite on the test split,
 - writes results/confusion tables to reports/tables/,
 - writes test-set probabilities (data/processed/test_proba_*) and
@@ -23,7 +25,7 @@ from src.data_processing.clean import KEY_COLS, project_root
 from src.data_processing.split import SPLIT_COL
 from src.evaluation.metrics import confusion_table, evaluate
 from src.features.demographics import CATEGORICAL_COLS
-from src.models.baselines import build_models
+from src.models.tuning import tune_models
 
 CUTOFFS = (28, 56)
 CLASSES = ["Distinction", "Fail", "Pass", "Withdrawn"]
@@ -106,10 +108,11 @@ def run_experiment(root: Path, cutoff: int, mode: str) -> pd.DataFrame:
     feature_cols = prepared["feature_cols"]
     y_test_labels = test["final_result"].to_numpy()
     print(f"  [{mode}] preprocessor fitted on train only: {X_train.shape[1]} features")
+    models = tune_models(root, cutoff, mode, X_train, y_train)
 
     rows, confusions = [], []
     test_proba_cols = {}
-    for name, model in build_models().items():
+    for name, model in models.items():
         model.fit(X_train, y_train)
         y_proba = model.predict_proba(X_test)
         y_pred = model.predict(X_test)
@@ -144,7 +147,7 @@ def run_experiment(root: Path, cutoff: int, mode: str) -> pd.DataFrame:
     features = prepared["features"]
     preprocessor = prepared["preprocessor"]
     best_name = results.loc[results["macro_f1"].idxmax(), "model"]
-    best_model = build_models()[MODEL_NAMES_INV[best_name]].fit(X_train, y_train)
+    best_model = models[MODEL_NAMES_INV[best_name]]  # tuned model, already fitted on train
     X_full = preprocessor.transform(features[feature_cols])
     full_proba = best_model.predict_proba(X_full)
     predictions = features[KEY_COLS + [SPLIT_COL, "final_result"]].copy()

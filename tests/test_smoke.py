@@ -28,6 +28,7 @@ class TestRepositoryLayout(unittest.TestCase):
             "tables/experiment_comparison.csv",
             "tables/model_ranking.csv",
             "tables/per_class_gains.csv",
+            "tables/hyperparameters.csv",
         ):
             self.assertTrue((reports / name).exists(), f"missing {name}")
 
@@ -48,6 +49,12 @@ class TestModelRegistry(unittest.TestCase):
         for model in models.values():
             self.assertTrue(hasattr(model, "fit"))
             self.assertTrue(hasattr(model, "predict_proba"))
+
+    def test_hyperparameter_table_complete(self):
+        table = pd.read_csv(project_root() / "reports" / "tables" / "hyperparameters.csv")
+        self.assertEqual(len(table), 24)  # 6 models x 2 cutoffs x 2 feature sets
+        self.assertEqual(table["feature_set"].nunique(), 2)
+        self.assertTrue((table["cv_macro_f1_mean"] > 0).all())
 
     def test_exported_bundles_load(self):
         models_dir = project_root() / "artifacts" / "models"

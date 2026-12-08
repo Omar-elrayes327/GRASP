@@ -4,13 +4,14 @@ Run from the repository root after Phase 7:
 
     python -m src.pipelines.export_models
 
-For each cutoff (28, 56) and feature mode (traditional, network), retrains the
-model that achieved the best macro-F1 in the saved experiment tables on the
-identical train split, and writes a joblib bundle containing the fitted
-preprocessor, the fitted model, feature columns, class labels and the recorded
-metrics. The GCN bundles saved by Phase 7 are registered in the manifest as
-well (without retraining). A manifest.csv lists every bundle. The directory
-contents are gitignored by design (big binary artifacts are not tracked).
+For each cutoff (28, 56) and feature mode (traditional, network), re-fits the
+model that achieved the best macro-F1 in the saved experiment tables (using its
+tuned hyperparameters from the Phase 6/7 tuning cache) on the identical train
+split, and writes a joblib bundle containing the fitted preprocessor, the
+fitted model, feature columns, class labels and the recorded metrics. The GCN
+bundles saved by Phase 7 are registered in the manifest as well (without
+retraining). A manifest.csv lists every bundle. The directory contents are
+gitignored by design (big binary artifacts are not tracked).
 """
 
 from datetime import datetime, timezone
@@ -20,8 +21,8 @@ import joblib
 import pandas as pd
 
 from src.data_processing.clean import project_root
-from src.models.baselines import build_models
 from src.models.gnn import train_and_evaluate
+from src.models.tuning import tune_models
 from src.pipelines.experiment import (
     CLASSES,
     CUTOFFS,
@@ -82,9 +83,9 @@ def export_best_models(root) -> pd.DataFrame:
                 bundle_path = save_gcn_bundle(root, cutoff, out, best_metrics)
             else:
                 prepared = prepare_experiment(root, cutoff, mode)
-                model = build_models()[internal].fit(
-                    prepared["X_train"], prepared["y_train"]
-                )
+                tuned = tune_models(root, cutoff, mode,
+                                    prepared["X_train"], prepared["y_train"])
+                model = tuned[internal]
                 bundle_path = models_dir / f"{MODE_BUNDLE_NAMES[mode]}_day{cutoff}.joblib"
                 joblib.dump(
                     {

@@ -18,7 +18,7 @@ import pandas as pd
 from src.data_processing.clean import KEY_COLS, project_root
 from src.evaluation.explain import shap_importance, shap_top_features_csv
 from src.evaluation.fairness import group_fairness
-from src.models.baselines import build_models
+from src.models.tuning import tune_models
 from src.pipelines.experiment import CLASSES, CUTOFFS, MODEL_NAMES_INV, prepare_experiment
 from src.visualization.plots import plot_class_gains, plot_model_comparison, plot_shap_bars
 
@@ -73,7 +73,9 @@ def compute_gains(comparison: pd.DataFrame, metrics: list[str]) -> pd.DataFrame:
 def run_shap(root: Path, tables_dir: Path, fig_dir: Path) -> None:
     for cutoff in CUTOFFS:
         prepared = prepare_experiment(root, cutoff, "network")
-        model = build_models()["xgboost"].fit(prepared["X_train"], prepared["y_train"])
+        tuned = tune_models(root, cutoff, "network",
+                            prepared["X_train"], prepared["y_train"])
+        model = tuned["xgboost"]  # tuned XGBoost, the model used for SHAP analysis
         sample = prepared["X_test"][:SHAP_SAMPLE]
         tables = shap_importance(model, sample, prepared["feature_names"])
         shap_top_features_csv(tables, tables_dir / f"shap_top_features_day{cutoff}.csv")

@@ -1,0 +1,54 @@
+{
+  "logistic_regression": {
+    "params": {
+      "C": 10.0
+    },
+    "cv_mean": 0.452914886682089,
+    "cv_std": 0.005042484386902994
+  },
+  "knn": {
+    "params": {
+      "n_neighbors": 7,
+      "weights": "uniform"
+    },
+    "cv_mean": 0.44881254136044274,
+    "cv_std": 0.004077786304409246
+  },
+  "random_forest": {
+    "params": {
+      "max_depth": null,
+      "min_samples_split": 5,
+      "n_estimators": 300
+    },
+    "cv_mean": 0.4553694526686492,
+    "cv_std": 0.0031458964614159137
+  },
+  "xgboost": {
+    "params": {
+      "learning_rate": 0.1,
+      "max_depth": 6,
+      "n_estimators": 300
+    },
+    "cv_mean": 0.4814956778545111,
+    "cv_std": 0.006099578587681469
+  },
+  "lightgbm": {
+    "params": {
+      "learning_rate": 0.1,
+      "n_estimators": 300,
+      "num_leaves": 31
+    },
+    "cv_mean": 0.47445538415205685,
+    "cv_std": 0.004822352081353378
+  },
+  "mlp": {
+    "params": {
+      "hidden_layer_sizes": [
+        64,
+        32
+      ]
+    },
+    "cv_mean": 0.46800416215288887,
+    "cv_std": 0.013091679702249663
+  }
+}

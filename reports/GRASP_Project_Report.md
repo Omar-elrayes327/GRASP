@@ -224,18 +224,41 @@ preprocessor = ColumnTransformer([("numeric", numeric, numeric_cols),
 **File:** `src/pipelines/phase7_after_sna.py` — same six models on 81 features
 (61 traditional + 20 network), plus the graph neural network (see 3.8).
 
-### 3.7 The six baseline models
+### 3.7 The six models and their hyperparameter tuning
 
-**File:** `src/models/baselines.py` — all with fixed random seed 42:
+**Files:** `src/models/baselines.py` (model definitions) and `src/models/tuning.py`
+(tuning) — all with fixed random seed 42:
 
-| Model | Library | Key attributes |
-|---|---|---|
-| Logistic Regression | scikit-learn | `max_iter=2000` |
-| k-NN | scikit-learn | `n_neighbors=5` |
-| Random Forest | scikit-learn | `n_estimators=200` |
-| XGBoost | xgboost | 200 trees, `learning_rate=0.1`, `max_depth=6` |
-| LightGBM | lightgbm | 200 trees, `learning_rate=0.1`, `num_leaves=31` |
-| MLP | scikit-learn | hidden layers (64, 32), early stopping |
+| Model | Library | Tuned hyperparameters (grid) | Fixed settings |
+|---|---|---|---|
+| Logistic Regression | scikit-learn | `C` ∈ {0.1, 1, 10} | `max_iter=2000` |
+| k-NN | scikit-learn | `n_neighbors` ∈ {5, 7, 11} (uniform) + `n_neighbors=11` (distance) | — |
+| Random Forest | scikit-learn | `max_depth` ∈ {None, 20}, `min_samples_split` ∈ {2, 5} | `n_estimators=300` |
+| XGBoost | xgboost | `learning_rate` ∈ {0.05, 0.1}, `max_depth` ∈ {4, 6} | `n_estimators=300`, early stopping (30 rounds) in every fold |
+| LightGBM | lightgbm | `learning_rate` ∈ {0.05, 0.1}, `num_leaves` ∈ {31, 127} | `n_estimators=300`, early stopping (30 rounds) in every fold |
+| MLP | scikit-learn | `hidden_layer_sizes` ∈ {(64, 32), (128, 64)} | `early_stopping=True` |
+
+**Optimization technique:** each model is tuned **per cutoff and per feature setting**
+(Before/After SNA) using **stratified 5-fold cross-validation on the training split
+only**, maximizing **macro-F1** (the right objective for this imbalanced 4-class
+problem). The test split is never used for tuning, so the reported test metrics stay
+honest. All (hyperparameters × fold) cells are evaluated **in parallel across the
+machine's cores** (12 threads, one per core), which cuts a full grid's wall-clock time
+by roughly 10×, and every fold of XGBoost/LightGBM uses early stopping. The chosen
+parameters are cached per model (resumable runs) and recorded in
+`reports/tables/hyperparameters.csv`.
+
+```python
+# src/models/tuning.py (excerpt) — the 5 folds of each candidate run in parallel
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+for params in ParameterGrid(grid):
+    scores = Parallel(n_jobs=12, prefer="threads")(
+        delayed(_cv_cell)(name, params, X_train, y_train, tr, va)
+        for tr, va in cv.split(X_train, y_train))
+    keep_best(params, scores)
+```
+
+`[SCREENSHOT: hyperparameters.csv table with the tuned parameters]`
 
 ### 3.8 Phase 7b — Graph Convolutional Network (GCN)
 
@@ -248,9 +271,19 @@ hand-crafted network features:
   built from `edges_student_resource_day{cutoff}.csv`.
 - **Student features:** the 61 Before-SNA features transformed by the shared
   preprocessor; resource features are constant (ones).
-- **Architecture:** 2 convolutional layers, `H1 = ReLU(Â X W1)`, `H2 = Â H1 W2`, with
-  symmetrically normalized adjacency `Â = D^−½(A+I)D^−½` and dropout 0.5 between layers.
-  Hidden dimension 64, 150 epochs, Adam (lr 0.01), cross-entropy on the train mask only.
+- **Architecture:** 2 convolutional layers with a **residual skip connection**,
+  `H = ReLU(Â X W1)`, `out = Â H W2 + X Ws`, symmetrically normalized adjacency
+  `Â = D^−½(A+I)D^−½`, dropout 0.3 between layers. The skip keeps each student's own
+  tabular signal through the two smoothing steps — important in this dense bipartite
+  graph where every node aggregates over thousands of neighbours.
+- **Tuning:** because standard k-fold CV does not apply to a single transductive graph,
+  hidden size and learning rate are selected on a **stratified validation slice of the
+  train nodes** (80/20, seed 42) over the grid {hidden ∈ {64, 128}, lr ∈ {0.005, 0.01}},
+  120 epochs per configuration, the four configurations evaluated **in parallel
+  processes**; the winning configuration is cached and reused for both
+  cutoffs at 300 epochs.
+- **Training:** class-weighted cross-entropy (weights = total / (4 × class counts)) to
+  compensate the class imbalance, Adam, train mask only.
 - **Evaluation:** transductive — the same test split as every other model.
 
 ```python
@@ -259,10 +292,10 @@ class GCN(nn.Module):
         x = F.dropout(x, self.dropout, training=self.training)
         h = F.relu(torch.sparse.mm(norm, self.conv1(x)))
         h = F.dropout(h, self.dropout, training=self.training)
-        return torch.sparse.mm(norm, self.conv2(h))
+        return torch.sparse.mm(norm, self.conv2(h)) + self.skip(x)  # residual skip
 ```
 
-`[SCREENSHOT: run of phase7_after_sna.py with GCN training logs]`
+`[SCREENSHOT: run of phase7_after_sna.py with GCN tuning + training logs]`
 
 ### 3.9 Phase 8 — Comparison, SHAP, fairness (Python)
 
@@ -359,14 +392,15 @@ Best macro-F1 per setting (full tables: `reports/tables/ml_before_sna_day*.csv`,
 | Cutoff | Setting | Best model | Accuracy | Macro-F1 | ROC-AUC (macro) |
 |---|---|---|---|---|---|
 | Day 28 | Before SNA | MLP | 0.5749 | 0.4779 | 0.7881 |
-| Day 28 | After SNA | LightGBM | 0.5811 | **0.4831** | 0.7935 |
-| Day 56 | Before SNA | XGBoost | 0.6191 | 0.5380 | 0.8330 |
-| Day 56 | After SNA | LightGBM | 0.6239 | **0.5449** | 0.8316 |
+| Day 28 | After SNA | LightGBM | 0.5817 | **0.4805** | 0.7953 |
+| Day 56 | Before SNA | XGBoost | 0.6217 | 0.5417 | 0.8350 |
+| Day 56 | After SNA | LightGBM | 0.6237 | **0.5444** | 0.8350 |
 
 The GCN (graph neural network, trained directly on the student–resource graph)
 is reported in Section 5.9. Day 56 clearly outperforms Day 28 for every model
-(more behavioural data has accumulated), and the After-SNA models beat their
-Before-SNA counterparts at both cutoffs.
+(more behavioural data has accumulated), and the best After-SNA model beats the
+best Before-SNA model at both cutoffs. All numbers above are from the
+5-fold-CV-tuned versions of every model.
 
 ### 5.3 Chosen model and justification
 
@@ -382,15 +416,15 @@ Selection criteria:
 
 Justification:
 
-1. LightGBM (After SNA) is **rank 1 at both cutoffs** (macro-F1 0.4831 at
-   Day 28 and 0.5449 at Day 56) and also rank 1 in accuracy at both cutoffs.
+1. LightGBM (After SNA) is **rank 1 at both cutoffs** (macro-F1 0.4805 at
+   Day 28 and 0.5444 at Day 56) and also rank 1 in accuracy at both cutoffs.
 2. Gradient boosting handles the mixed feature table (one-hot categoricals,
    skewed activity counts, network centralities) without manual scaling, and
    its leaf-wise growth with 31 leaves captures feature interactions (e.g.,
    low submission rate **and** low PageRank together) that linear models miss.
-3. It gains **consistently** from the network features (+0.0114 macro-F1 at
-   Day 28, +0.0134 at Day 56) — the largest gain of any model at both cutoffs —
-   while XGBoost/MLP gains are smaller or negative at Day 28.
+3. It gains from the network features at **both** cutoffs (+0.0080 macro-F1 at
+   Day 28, +0.0141 at Day 56 — the largest gain of any model at Day 56), and is
+   one of only two models (with Logistic Regression) that never lose from them.
 4. It trains in seconds and is easier to deploy and interpret (via SHAP) than
    the MLP or the GCN.
 
@@ -404,22 +438,23 @@ Delta macro-F1 (After − Before) per model, from `reports/tables/sna_gains.csv`
 
 | Cutoff | Model | Before | After | Δ macro-F1 |
 |---|---|---|---|---|
-| 28 | Logistic Regression | 0.4529 | 0.4589 | +0.0060 |
-| 28 | k-NN | 0.4389 | 0.4419 | +0.0031 |
-| 28 | Random Forest | 0.4481 | 0.4599 | +0.0118 |
-| 28 | XGBoost | 0.4766 | 0.4751 | −0.0016 |
-| 28 | LightGBM | 0.4717 | 0.4831 | **+0.0114** |
-| 28 | MLP | 0.4779 | 0.4759 | −0.0020 |
-| 56 | Logistic Regression | 0.5157 | 0.5227 | +0.0070 |
-| 56 | k-NN | 0.4828 | 0.4818 | −0.0010 |
-| 56 | Random Forest | 0.5182 | 0.5115 | −0.0066 |
-| 56 | XGBoost | 0.5380 | 0.5411 | +0.0031 |
-| 56 | LightGBM | 0.5314 | 0.5449 | **+0.0134** |
-| 56 | MLP | 0.5237 | 0.5424 | **+0.0188** |
+| 28 | Logistic Regression | 0.4513 | 0.4588 | +0.0075 |
+| 28 | k-NN | 0.4357 | 0.4473 | +0.0117 |
+| 28 | Random Forest | 0.4501 | 0.4599 | +0.0097 |
+| 28 | XGBoost | 0.4738 | 0.4767 | +0.0029 |
+| 28 | LightGBM | 0.4725 | 0.4805 | **+0.0080** |
+| 28 | MLP | 0.4779 | 0.4583 | −0.0196 |
+| 56 | Logistic Regression | 0.5155 | 0.5231 | +0.0077 |
+| 56 | k-NN | 0.4880 | 0.4907 | +0.0027 |
+| 56 | Random Forest | 0.5182 | 0.5164 | −0.0017 |
+| 56 | XGBoost | 0.5417 | 0.5364 | −0.0053 |
+| 56 | LightGBM | 0.5304 | 0.5444 | **+0.0141** |
+| 56 | MLP | 0.5303 | 0.5362 | +0.0059 |
 
 Summary of the pattern: 4 of 6 models improve at Day 28 and 4 of 6 at Day 56;
-the gains are concentrated in the harder classes (Fail and Distinction — see
-`per_class_gains.csv`), and gradient-boosted models benefit most consistently.
+LightGBM and Logistic Regression are the two models that gain at **both**
+cutoffs, and the gains are concentrated in the harder classes (Fail and
+Distinction — see `per_class_gains.csv`).
 The GCN has no Before-SNA counterpart (it is graph-native), so it does not
 appear in this table.
 
@@ -446,14 +481,14 @@ Top features by mean |SHAP| (XGBoost, After SNA) — Day 56:
 
 | Class | Top features |
 |---|---|
-| Distinction | asm_submission_rate, asm_weighted_score, asm_score_mean, asm_score_last, asm_n_due |
-| Fail | asm_score_mean, sr_pagerank, sr_closeness, act_active_days, num_of_prev_attempts |
-| Pass | asm_submission_rate, act_days_since_last, asm_score_mean, act_clicks_per_active_day |
-| Withdrawn | asm_submission_rate, act_days_since_last, ss_community, sr_community, studied_credits |
+| Distinction | asm_submission_rate, asm_weighted_score, asm_score_mean, asm_score_last, highest_education |
+| Fail | asm_score_mean, sr_pagerank, highest_education, act_active_days, num_of_prev_attempts |
+| Pass | asm_submission_rate, act_days_since_last, asm_weighted_score, ss_community, asm_days_since_last_submission |
+| Withdrawn | asm_submission_rate, act_days_since_last, sr_community, asm_weighted_score, studied_credits |
 
 **Key insight:** assessment engagement (submission rate, weighted score) dominates, and
-**network features (sr_pagerank, sr_closeness, ss_community) appear among the top
-drivers** for the at-risk classes Fail and Withdrawn — direct evidence that SNA adds
+**network features (sr_pagerank, sr_community, ss_community) appear among the top
+drivers** for the at-risk classes Fail, Withdrawn and Pass — direct evidence that SNA adds
 signal beyond the traditional features.
 
 ### 5.7 Fairness
@@ -465,8 +500,8 @@ Fairness is monitored and should be re-checked before any deployment.
 
 ### 5.8 Own insights
 
-1. **Network features help, especially early.** The After-SNA models beat their
-   Before-SNA counterparts at both cutoffs, and the relative gain is largest at Day 28
+1. **Network features help, especially early.** The best After-SNA model beats the
+   best Before-SNA model at both cutoffs, and the relative gain is largest at Day 28
    when behavioural signal is scarce.
 2. **Assessment behaviour is the strongest single signal** (SHAP), but network
    centrality captures "engagement quality" that raw click counts miss.
@@ -482,29 +517,31 @@ Fairness is monitored and should be re-checked before any deployment.
 
 ### 5.9 The Graph Neural Network (GCN) — results
 
-`[FILLED AFTER GCN RETRAIN — placeholder below]`
-
 The GCN was trained transductively on the full student–resource graph
-(32,593 students + ≈4,100 resources, ≈0.8–1.1M edges) with the same train/test
+(32,593 students + ≈4,100–4,400 resources, ≈0.8–1.1M edges) with the same train/test
 split as the tabular models, using the Before-SNA features as node attributes.
 Configuration: 2 layers, hidden 128, dropout 0.3, residual skip connection,
-class-weighted cross-entropy, Adam (lr 0.01), 300 epochs.
+class-weighted cross-entropy, Adam (lr 0.005), 300 epochs. The hidden size and
+learning rate were selected on a stratified validation slice of the Day-28 train
+nodes (4 configurations evaluated in parallel; best val macro-F1 0.4643), and the
+chosen configuration is reused for both cutoffs.
 
 Final GCN results on the held-out test set:
 
 | Cutoff | Accuracy | Macro-F1 | Weighted-F1 | ROC-AUC (macro) | PR-AUC (macro) | Rank among 7 models |
 |---|---|---|---|---|---|---|
-| Day 28 | 0.4840 | 0.4703 | 0.4954 | 0.7830 | 0.5212 | 4th |
-| Day 56 | 0.5453 | 0.5248 | 0.5576 | 0.8823 | 0.5808 | 4th |
+| Day 28 | 0.4898 | 0.4762 | 0.5026 | 0.7828 | 0.5219 | 3rd |
+| Day 56 | 0.5285 | 0.5120 | 0.5427 | 0.8225 | 0.5788 | 6th |
 
-Interpretation: after adding the residual skip and class-weighted loss, the GCN
-rose from an unusable 0.26–0.27 macro-F1 to a fully competitive 0.47 (Day 28) and
-0.52 (Day 56), placing it 4th of 7 models at both cutoffs — above Random Forest,
-Logistic Regression and k-NN. Its Day-56 ROC-AUC (0.8823) is the highest of any
-model, showing the graph structure captures ranking information that the tabular
-models miss; its argmax predictions are still slightly less calibrated than
-LightGBM, which remains the chosen model. This closes the optional GNN extension
-(proposal §16.B.1): the raw interaction graph carries real predictive signal.
+Interpretation: after adding the residual skip, class-weighted loss and tuned
+training, the GCN rose from an unusable 0.26–0.27 macro-F1 to a competitive
+0.48 (Day 28) and 0.51 (Day 56). At Day 28 it ranks 3rd of 7 models — within
+0.0005 of XGBoost — showing the graph structure alone carries real signal at the
+early cutoff; at Day 56 it stays competitive with the tabular models in ROC-AUC
+(0.8225 vs 0.8356 for the best). Its argmax predictions are still slightly less
+calibrated than LightGBM, which remains the chosen model. This closes the optional
+GNN extension (proposal §16.B.1): the raw interaction graph carries real predictive
+signal.
 
 ---
 

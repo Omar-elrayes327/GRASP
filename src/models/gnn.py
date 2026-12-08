@@ -6,11 +6,19 @@ Builds the student-resource bipartite graph from the R pipeline's edge lists
 nodes in one graph, only the train split is labelled during training and the
 test split is evaluated afterwards.
 
+Hyperparameters (hidden size, learning rate) are selected on a stratified
+validation slice of the train nodes by ``tune_gcn`` (cached), since standard
+k-fold CV does not apply to a single transductive graph.
+
 Student node features are the Before-SNA (traditional) features transformed by
 the shared preprocessor (fitted on train only); resource nodes start from
 constant features. The GCN therefore learns graph structure end-to-end instead
 of using the hand-crafted SNA centrality features.
 """
+
+import json
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -18,16 +26,27 @@ import scipy.sparse as sp
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from sklearn.metrics import f1_score
+from sklearn.model_selection import train_test_split
 
 from src.data_processing.split import SPLIT_COL
 from src.evaluation.metrics import evaluate
 from src.pipelines.experiment import CLASSES, prepare_experiment
 
-HIDDEN_DIM = 128
-EPOCHS = 300
-LR = 0.01
-DROPOUT = 0.3
+GCN_DEFAULTS = {"hidden": 128, "dropout": 0.3, "lr": 0.01, "epochs": 300}
+GCN_TUNE_GRID = [
+    {"hidden": 64, "lr": 0.01},
+    {"hidden": 128, "lr": 0.01},
+    {"hidden": 64, "lr": 0.005},
+    {"hidden": 128, "lr": 0.005},
+]
+TUNE_EPOCHS = 120
+TUNE_WORKERS = 4
 SEED = 42
+
+
+def _tuning_cache_path(root: Path) -> Path:
+    return root / "artifacts" / "models" / "tuning_cache" / "gcn_tuned.json"
 
 
 class GCN(nn.Module):
@@ -127,8 +146,103 @@ def build_graph_data(root, cutoff: int) -> dict:
     }
 
 
-def train_and_evaluate(root, cutoff: int, seed: int = SEED) -> dict:
-    """Train the GCN and return metrics plus probabilities (test and all students)."""
+def _train_gcn(x, norm, y, train_idx, config: dict, epochs: int,
+               seed: int, label: str) -> "GCN":
+    """Train a GCN with the given hyperparameters on the given node indices."""
+    torch.manual_seed(seed)
+    np.random.seed(seed)
+
+    model = GCN(x.shape[1], config["hidden"], len(CLASSES), config["dropout"])
+    optimizer = torch.optim.Adam(model.parameters(), lr=config["lr"])
+
+    class_counts = torch.bincount(y[train_idx], minlength=len(CLASSES)).float()
+    class_weights = (class_counts.sum() / (len(CLASSES) * class_counts))
+    loss_fn = nn.CrossEntropyLoss(weight=class_weights)
+
+    for epoch in range(epochs):
+        model.train()
+        optimizer.zero_grad()
+        logits = model(x, norm)[: x.shape[0]]
+        loss = loss_fn(logits[train_idx], y[train_idx])
+        loss.backward()
+        optimizer.step()
+        if (epoch + 1) % 50 == 0:
+            print(f"    [gcn] {label} epoch {epoch + 1:3d}/{epochs} loss={loss.item():.4f}")
+    return model
+
+
+def _gcn_macro_f1(model, x, norm, y, mask) -> float:
+    model.eval()
+    with torch.no_grad():
+        logits = model(x, norm)[: x.shape[0]]
+    pred = logits[mask].argmax(dim=1).numpy()
+    return float(f1_score(y[mask].numpy(), pred, average="macro"))
+
+
+def _gcn_tune_trial(args: tuple) -> tuple:
+    """One tuning trial (runs in its own process): train on a sub-train slice and
+    score the held-out validation slice."""
+    root, cutoff, overrides, trial, n_trials = args
+    root = Path(root)
+    torch.set_num_threads(2)
+    data = build_graph_data(root, cutoff)
+    x = torch.tensor(data["x"], dtype=torch.float32)
+    norm = _to_torch_sparse(data["norm"])
+    y = torch.tensor(data["y"], dtype=torch.long)
+
+    train_nodes = np.nonzero(data["train_mask"])[0]
+    sub_train, val = train_test_split(
+        train_nodes, test_size=0.2, random_state=SEED, stratify=data["y"][train_nodes]
+    )
+    sub_train_idx = torch.tensor(sub_train, dtype=torch.long)
+    val_idx = torch.tensor(val, dtype=torch.long)
+
+    config = {**GCN_DEFAULTS, **overrides}
+    model = _train_gcn(x, norm, y, sub_train_idx, config, TUNE_EPOCHS,
+                       SEED, label=f"tune {trial}/{n_trials}")
+    val_f1 = _gcn_macro_f1(model, x, norm, y, val_idx)
+    print(f"    [gcn] tune {trial}/{n_trials} {overrides} val_macro_f1={val_f1:.4f}")
+    return overrides, val_f1
+
+
+def tune_gcn(root: Path, cutoff: int = 28) -> dict:
+    """Coarse hyperparameter search for the GCN on a held-out validation slice
+    of the train nodes (transductive graphs cannot use standard k-fold CV).
+    Trials run in parallel processes. Runs once per repository and caches the
+    chosen configuration."""
+    cache_path = _tuning_cache_path(root)
+    if cache_path.exists():
+        config = json.loads(cache_path.read_text(encoding="utf-8"))
+        print(f"    [gcn] loaded cached tuned config: {config}")
+        return config
+
+    print(f"    [gcn] tuning hidden/lr on a Day {cutoff} validation split "
+          f"({TUNE_EPOCHS} epochs per config, {TUNE_WORKERS} parallel workers)...")
+    trials = [(str(root), cutoff, overrides, i, len(GCN_TUNE_GRID))
+              for i, overrides in enumerate(GCN_TUNE_GRID, start=1)]
+    results = []
+    with ProcessPoolExecutor(max_workers=TUNE_WORKERS) as pool:
+        for overrides, val_f1 in pool.map(_gcn_tune_trial, trials):
+            results.append((overrides, val_f1))
+    overrides, val_f1 = max(results, key=lambda r: r[1])
+    best = {"config": {**GCN_DEFAULTS, **overrides}, "val_macro_f1": val_f1,
+            "tuned_on": f"day{cutoff} validation split"}
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps(best, indent=2), encoding="utf-8")
+    print(f"    [gcn] tuned config: {best['config']} val_macro_f1={best['val_macro_f1']:.4f}")
+    return best
+
+
+def train_and_evaluate(root, cutoff: int, seed: int = SEED, config: dict | None = None) -> dict:
+    """Train the GCN with the tuned configuration (tuned first if needed) and
+    return metrics plus probabilities (test and all students)."""
+    if config is None:
+        cached = _tuning_cache_path(root)
+        if cached.exists():
+            config = json.loads(cached.read_text(encoding="utf-8"))["config"]
+        else:
+            config = dict(GCN_DEFAULTS)
+
     torch.manual_seed(seed)
     np.random.seed(seed)
 
@@ -141,23 +255,9 @@ def train_and_evaluate(root, cutoff: int, seed: int = SEED) -> dict:
     norm = _to_torch_sparse(data["norm"])
     y = torch.tensor(data["y"], dtype=torch.long)
 
-    model = GCN(x.shape[1], HIDDEN_DIM, len(CLASSES), DROPOUT)
-    optimizer = torch.optim.Adam(model.parameters(), lr=LR)
     train_idx = torch.nonzero(torch.tensor(train_mask)).flatten()
-
-    class_counts = torch.bincount(y[train_idx], minlength=len(CLASSES)).float()
-    class_weights = (class_counts.sum() / (len(CLASSES) * class_counts)).to(x.device)
-    loss_fn = nn.CrossEntropyLoss(weight=class_weights)
-
-    for epoch in range(EPOCHS):
-        model.train()
-        optimizer.zero_grad()
-        logits = model(x, norm)[: data["n_students"]]
-        loss = loss_fn(logits[train_idx], y[train_idx])
-        loss.backward()
-        optimizer.step()
-        if (epoch + 1) % 50 == 0:
-            print(f"    [gcn] epoch {epoch + 1:3d}/{EPOCHS} loss={loss.item():.4f}")
+    model = _train_gcn(x, norm, y, train_idx, config, config["epochs"], seed,
+                       label="train")
 
     model.eval()
     with torch.no_grad():
@@ -181,5 +281,6 @@ def train_and_evaluate(root, cutoff: int, seed: int = SEED) -> dict:
         "feature_cols": data["feature_cols"],
         "graph": {"n_students": data["n_students"], "n_resources": data["n_resources"],
                   "edges": data["edges"], "in_dim": x.shape[1],
-                  "hidden": HIDDEN_DIM, "epochs": EPOCHS, "lr": LR, "dropout": DROPOUT},
+                  "hidden": config["hidden"], "epochs": config["epochs"],
+                  "lr": config["lr"], "dropout": config["dropout"]},
     }

@@ -12,13 +12,14 @@ import pandas as pd
 from src.data_processing.clean import KEY_COLS, project_root
 from src.data_processing.split import SPLIT_COL
 from src.evaluation.metrics import confusion_table
-from src.models.gnn import train_and_evaluate
+from src.models.gnn import train_and_evaluate, tune_gcn
 from src.pipelines.experiment import CLASSES, CUTOFFS, MODEL_NAMES, run_experiment
 from src.pipelines.export_models import save_gcn_bundle
 
 
 def integrate_gcn(root, cutoff: int) -> None:
-    """Train the GCN and append its results to the After-SNA tables."""
+    """Tune (once, cached) and train the GCN, appending results to the After-SNA tables."""
+    tune_gcn(root)  # no-op when the tuned config is already cached
     print(f"    [gcn] building student-resource graph for Day {cutoff}...")
     out = train_and_evaluate(root, cutoff)
     metrics = out["metrics"]
