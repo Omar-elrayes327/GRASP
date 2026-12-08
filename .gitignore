@@ -14,9 +14,6 @@ venv/
 .Rproj.user/
 
 # Generated pipeline artifacts (keep directory placeholders)
-data/SNA_task/networks/
-data/SNA_task/metrics/
-data/SNA_task/SNA_report.md
 !reports/tables/.gitkeep
 !reports/figures/SNA/.gitkeep
 !data/processed/.gitkeep
