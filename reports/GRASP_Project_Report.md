@@ -71,6 +71,10 @@ prediction of student outcomes, and which model is best?**
 anonymized data about 32,593 students in 22 module-presentations of 7 modules, with
 10,655,281 raw VLE click records and 206 assessments.
 
+> **Data citation:** Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2015). *Open University
+> Learning Analytics dataset* [Dataset]. UCI Machine Learning Repository.
+> https://doi.org/10.24432/C5KK69.
+
 ### 2.1 The seven raw tables
 
 | Table | Rows | Key columns |

@@ -6,7 +6,13 @@ EduGraph investigates whether network-derived features from student-resource lea
 
 ## 2. Data and SNA outputs
 
-OULAD: 32,593 enrollments, 10.6M VLE interactions, 206 assessments. The R SNA pipeline produced student-resource bipartite networks, student-student and resource-resource projections, weekly snapshots, node centralities (degree, weighted degree, betweenness, closeness, pagerank), and Louvain communities for each cutoff. See `reports/tables/network_statistics.csv`, `community_summary.csv`, and `reports/figures/SNA/`.
+OULAD: 32,593 enrollments, 10.6M VLE interactions, 206 assessments.
+
+> **Data citation:** Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2015). *Open University
+> Learning Analytics dataset* [Dataset]. UCI Machine Learning Repository.
+> https://doi.org/10.24432/C5KK69.
+
+The R SNA pipeline produced student-resource bipartite networks, student-student and resource-resource projections, weekly snapshots, node centralities (degree, weighted degree, betweenness, closeness, pagerank), and Louvain communities for each cutoff. See `reports/tables/network_statistics.csv`, `community_summary.csv`, and `reports/figures/SNA/`.
 
 ## 3. Feature engineering (Phase 5)
 

@@ -73,6 +73,10 @@ binary dropout-prediction tasks usually run on this dataset.
 The seven raw tables (`data/raw/`) and their relationships are documented in
 [data/data_documentation/er_diagram.md](data/data_documentation/er_diagram.md):
 
+> **Data citation:** Kuzilek, J., Hlosta, M., & Zdrahal, Z. (2015). *Open University
+> Learning Analytics dataset* [Dataset]. UCI Machine Learning Repository.
+> https://doi.org/10.24432/C5KK69.
+
 | Table | Role |
 |---|---|
 | `courses` | Module-presentation metadata |
