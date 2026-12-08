@@ -52,7 +52,7 @@ class TestModelRegistry(unittest.TestCase):
     def test_exported_bundles_load(self):
         models_dir = project_root() / "artifacts" / "models"
         manifest = pd.read_csv(models_dir / "manifest.csv")
-        self.assertEqual(len(manifest), 4)
+        self.assertEqual(len(manifest), 6)  # 2 cutoffs x (before, after, gcn)
         for _, row in manifest.iterrows():
             bundle = joblib.load(models_dir / row["file"])
             self.assertEqual(bundle["classes"], CLASSES)
@@ -62,12 +62,20 @@ class TestModelRegistry(unittest.TestCase):
             )
 
     def test_bundle_preprocessor_and_model_aligned(self):
-        bundle = joblib.load(
-            project_root() / "artifacts" / "models" / "best_network_day56.joblib"
-        )
-        self.assertEqual(len(bundle["feature_cols"]), 81)
+        models_dir = project_root() / "artifacts" / "models"
+        manifest = pd.read_csv(models_dir / "manifest.csv")
+        row = manifest.loc[
+            (manifest["cutoff"] == 56) & (manifest["feature_set"] == "After SNA")
+        ].iloc[0]
+        bundle = joblib.load(models_dir / row["file"])
+        expected_cols = 61 if row["model_internal"] == "gcn" else 81
+        self.assertEqual(len(bundle["feature_cols"]), expected_cols)
         self.assertEqual(bundle["cutoff"], 56)
         self.assertEqual(bundle["feature_set"], "After SNA")
+        if row["model_internal"] == "gcn":
+            self.assertIn("model_state", bundle)
+        else:
+            self.assertIn("model", bundle)
 
 
 if __name__ == "__main__":

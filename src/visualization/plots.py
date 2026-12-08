@@ -25,37 +25,44 @@ AFTER_STYLE = {"linestyle": "-", "color": "#C0392B"}
 def plot_roc_pr(
     before: pd.DataFrame,
     after: pd.DataFrame,
-    model: str,
+    before_model: str,
+    after_model: str,
     cutoff: int,
     out_dir: Path,
 ) -> None:
-    """Per-class ROC and PR curves for one model, Before vs After SNA."""
+    """Per-class ROC and PR curves for the best Before- vs best After-SNA model."""
     y_bin = label_binarize(before["final_result"], classes=CLASSES)
     for kind in ("roc", "pr"):
         fig, axes = plt.subplots(2, 2, figsize=(12, 9))
         for i, (ax, cls) in enumerate(zip(axes.ravel(), CLASSES)):
             y = y_bin[:, i]
-            for label, table, style in (
-                ("Before SNA", before, BEFORE_STYLE),
-                ("After SNA", after, AFTER_STYLE),
+            for label, table, style, model in (
+                ("Before SNA", before, BEFORE_STYLE, before_model),
+                ("After SNA", after, AFTER_STYLE, after_model),
             ):
                 proba = table[f"{model}__{cls}"].to_numpy()
+                model_label = MODEL_NAMES.get(model, model)
                 if kind == "roc":
                     fpr, tpr, _ = roc_curve(y, proba)
-                    ax.plot(fpr, tpr, lw=2, label=f"{label} (AUC={auc(fpr, tpr):.3f})", **style)
+                    ax.plot(fpr, tpr, lw=2,
+                            label=f"{model_label} ({label}, AUC={auc(fpr, tpr):.3f})",
+                            **style)
                     ax.plot([0, 1], [0, 1], "k:", lw=0.8)
                     ax.set_xlabel("False positive rate")
                     ax.set_ylabel("True positive rate")
                 else:
                     precision, recall, _ = precision_recall_curve(y, proba)
                     ax.plot(recall, precision, lw=2,
-                            label=f"{label} (AP={average_precision_score(y, proba):.3f})", **style)
+                            label=f"{model_label} ({label}, "
+                                  f"AP={average_precision_score(y, proba):.3f})",
+                            **style)
                     ax.set_xlabel("Recall")
                     ax.set_ylabel("Precision")
             ax.set_title(f"{cls}")
             ax.legend(fontsize=8, loc="best")
         fig.suptitle(
-            f"Day {cutoff} — {MODEL_NAMES.get(model, model)}: Before vs After SNA ({kind.upper()})",
+            f"Day {cutoff} — {MODEL_NAMES.get(before_model, before_model)} (Before) vs "
+            f"{MODEL_NAMES.get(after_model, after_model)} (After): {kind.upper()}",
             y=1.0,
         )
         fig.tight_layout()
