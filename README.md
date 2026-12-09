@@ -4,7 +4,9 @@ GRASP is a complete learning-analytics pipeline that combines **Social Network A
 **Machine Learning (ML)** to predict student outcomes on the
 [Open University Learning Analytics Dataset (OULAD)](https://analyse.kmi.open.ac.uk/open_dataset).
 
-The core research question:
+The [current ML workflow](notebooks/README.md) predicts whether a student is at risk of failing or withdrawing. The four-class experiments below document the earlier project results.
+
+The original research question:
 
 > **Do network features extracted from student–resource interaction graphs improve early
 > prediction of a student's final result (Distinction / Pass / Fail / Withdrawn)?**
@@ -140,10 +142,7 @@ Nine phases, mapped to the proposal's work plan:
 | 4 | Community detection (R) | `SNA/scripts/community_detection.R` |
 | 5 | Bipartite analyses (R) | `SNA/scripts/bipartite_*.R` (4 scripts) |
 | 6 | Visualization (R) + feature engineering (Python) | `SNA/scripts/visualization.R`, `src/features/` |
-| 7 | Tune + train ML **Before SNA** | `src/pipelines/phase6_before_sna.py` |
-| 8 | Tune + train ML **After SNA** + GCN | `src/pipelines/phase7_after_sna.py` |
-| 9 | Comparison, SHAP, fairness | `src/pipelines/phase8_eval.py` |
-| 10 | Final report, curves, presentation | `src/pipelines/phase9_finalize.py` |
+| 7–10 | Historical model tuning, GCN, SHAP, fairness, and reporting | [Final report](reports/final/final_report.md) |
 
 ---
 
@@ -267,7 +266,7 @@ Because the SNA produces an explicit student–resource graph, a graph model was
   slice of the train nodes (standard k-fold CV does not apply to one transductive
   graph); the chosen configuration is cached and used for both cutoffs
 
-Implementation: [src/models/gnn.py](src/models/gnn.py).
+The historical GCN results are in the [final report](reports/final/final_report.md).
 
 ### 5.4 Preprocessing, split & leakage controls
 
@@ -403,11 +402,14 @@ in `artifacts/models/manifest.csv`:
 
 ```
 .
+├── main.py                     # Run the ML notebook
+├── requirements.txt            # Python packages for the notebook runner
+├── notebooks/                   # GRASP_ML_Final.ipynb and its run guide
 ├── configs/                    # R configuration + helpers (sna_config.R, sna_helpers.R)
 ├── data/
 │   ├── raw/                    # OULAD raw tables (studentVle.csv & vle.csv via Git LFS)
 │   ├── data_documentation/     # OULAD docs, table profiles, ER diagram
-│   ├── processed/              # Cleaned + feature tables + predictions (gitignored)
+│   ├── processed/              # Prepared feature tables and historical predictions (Git LFS)
 │   ├── schemas/feature_schema.csv
 │   └── SNA_task/               # R SNA networks + metrics + matrices (gitignored)
 ├── SNA/
@@ -418,13 +420,9 @@ in `artifacts/models/manifest.csv`:
 ├── src/
 │   ├── data_processing/        # clean.py, split.py (shared stratified split)
 │   ├── features/               # demographics, activity, assessments, network, temporal, assemble
-│   ├── models/                 # baselines.py (6 tabular models), gnn.py (GCN), tuning.py
-│   ├── evaluation/             # metrics.py, explain.py (SHAP), gcn_explain.py (GCN saliency),
-│   │                           # fairness.py (disparity metrics)
-│   ├── visualization/plots.py  # ROC/PR, comparison, gains, SHAP figures
-│   └── pipelines/              # experiment.py (shared runner), phase6_*.py … phase9_*.py,
-│                               # export_models.py
-├── artifacts/models/           # Best-model joblib bundles + manifest (gitignored)
+│   ├── models/                 # baselines.py (six tabular models)
+│   └── evaluation/             # metrics.py
+├── artifacts/models/           # Historical model bundles and manifest
 ├── dashboard/                  # app.py + components (placeholder)
 ├── reports/
 │   ├── GRASP_Combined_Report.md # Comprehensive project report
@@ -459,31 +457,21 @@ source("SNA/scripts/bipartite_outcome_extended.R")   # Phase 5d: extended outcom
 source("SNA/scripts/visualization.R")        # Phase 6: plots + structural metrics charts
 ```
 
-### 9.2 Part B — ML pipeline (Python)
+### 9.2 Part B — Risk prediction notebook
 
-Run the phases in order from the repository root:
+Run from the repository root with Python 3.14. If the prepared feature tables are Git LFS pointers, fetch them first.
 
 ```bash
-# Phase 6: tune (5-fold CV) + train 6 models on Before-SNA (traditional) features
-python -m src.pipelines.phase6_before_sna
-
-# Phase 7: tune (5-fold CV) + train 6 models on After-SNA features + tune/train the GCN
-python -m src.pipelines.phase7_after_sna
-
-# Phase 8: comparison tables, SHAP importance, fairness analysis
-python -m src.pipelines.phase8_eval
-
-# Phase 9: ROC/PR curves, confusion matrices, final report
-python -m src.pipelines.phase9_finalize
-
-# Export the best model of each setting as a joblib bundle
-python -m src.pipelines.export_models
+git lfs pull --include="data/processed/features_day28.csv,data/processed/features_day56.csv"
+python -m pip install -r requirements.txt
+python main.py --train-ml ./ml-output
 ```
+
+The notebook compares the six models Before and After SNA at Day 28 and Day 56. The runner writes the binary-risk models, metrics, and predictions to the new output directory.
 
 ### 9.3 Predictions with exported models
 
-[notebooks/demo_predictions.ipynb](notebooks/demo_predictions.ipynb) loads the exported
-bundles and shows how to score new students end-to-end (preprocessor + model).
+See the [ML run guide](notebooks/README.md) for the output paths and the inference contract.
 
 ### 9.4 Dashboard
 
@@ -497,43 +485,22 @@ python dashboard/app.py
 python -m unittest discover -s tests
 ```
 
-6 smoke tests verify the repository layout, the model registry, and that the exported
-bundles (including the GCN) load and are aligned with their preprocessors.
+The smoke tests check the repository layout and prepare the notebook inputs. To check inference against newly exported models, set `GRASP_ML_OUTPUT` as described in the [ML run guide](notebooks/README.md).
 
 ---
 
 ## 10. Dependencies
 
-**Python** (developed on Python 3.11):
-
-| Package | Used for |
-|---|---|
-| `pandas`, `numpy` | Data handling |
-| `scipy` | Sparse algebra, distance |
-| `scikit-learn` | Preprocessing, 4 of the 6 tabular models, metrics |
-| `xgboost`, `lightgbm` | Gradient-boosted models |
-| `torch` (CPU build is fine) | GCN |
-| `shap` | Feature importance |
-| `matplotlib` | All figures |
-| `joblib` | Model bundles |
-
-**R**: `data.table`, `igraph`, `Matrix`.
-
-There is no `requirements.txt`; install the packages above with `pip`
-(reproduce commands are in the appendix of the assignment report).
+- Python 3.14 and [requirements.txt](requirements.txt) for the ML notebook.
+- `data.table`, `igraph`, and `Matrix` for the R pipeline.
 
 ---
 
 ## 11. Reproducibility & Git Notes
 
-- **Seeds**: all experiments use seed 42 (one stratified 80/20 split + model seeds),
-  so re-running the pipelines reproduces the exact numbers in this README.
-- **Git LFS**: the large raw tables (`data/raw/studentVle.csv` ≈ 423 MB and `vle.csv`) and all
-  `.png` figures are stored via Git LFS — run `git lfs install` before cloning, and make sure
-  LFS is authenticated before pushing new figures.
-- **Gitignored outputs**: `data/processed/`, `data/SNA_task/` and `artifacts/models/` are
-  regenerated by the pipelines and stay out of git; small result tables and figures in
-  `reports/` **are** tracked.
+- The notebook compares both feature sets on the same student-level risk split.
+- Git LFS stores the prepared feature tables and other large data and report files. Use the current run guide to fetch the feature tables needed by the notebook.
+- `--train-ml` writes results to a caller-selected directory. The four-class results tracked in the repository correspond to the earlier workflow.
 
 ---
 
@@ -542,6 +509,7 @@ There is no `requirements.txt`; install the packages above with `pip`
 | Document | Contents |
 |---|---|
 | [README.md](README.md) | This overview |
+| [notebooks/README.md](notebooks/README.md) | Run and verify the risk prediction notebook |
 | [reports/GRASP_Combined_Report.md](reports/GRASP_Combined_Report.md) | Comprehensive project report with compliance audit |
 | [reports/final/final_report.md](reports/final/final_report.md) | All experiments, rankings, SHAP, fairness, limitations |
 | [reports/final/final_proposal_compliance_audit.md](reports/final/final_proposal_compliance_audit.md) | EduGraph proposal compliance audit (91.4% coverage) |
