@@ -16,22 +16,24 @@ features per student, all 6 proposed ML models with 5-fold-CV tuning, the comple
 Before-SNA vs After-SNA design on identical stratified splits, the full metric suite (accuracy,
 macro/weighted/micro P/R/F1, per-class metrics, OvR ROC-AUC and PR-AUC, confusion matrices,
 Cohen's kappa, top-k accuracy), multi-class SHAP, per-enrollment 4-class probabilities, and a
-demographic fairness analysis.
+demographic fairness analysis. Additionally, sparse adjacency and incidence matrices are now
+exported for all networks, and structural metrics visualizations (comparison + temporal evolution)
+are included.
 
-**Overall core coverage: 49 COMPLETE, 5 PARTIAL, 4 MISSING of 58 core requirement items
-≈ 88.8 %** (method: each requirement row weighted 1; PARTIAL rows weighted 0.5; optional
+**Overall core coverage: 51 COMPLETE, 5 PARTIAL, 2 MISSING of 58 core requirement items
+≈ 91.4 %** (method: each requirement row weighted 1; PARTIAL rows weighted 0.5; optional
 extensions excluded from the denominator, as the proposal itself defines them as non-mandatory).
 
-**Four core requirements are missing:** (1–3) adjacency list, adjacency matrix, and incidence
-matrix exports (§8.3 of the proposal — only edge lists and GraphML are produced); (4) per-student
+**Two core requirements are missing:** (1) adjacency list export (§8.3 of the proposal — edge
+lists, GraphML, adjacency matrices, and incidence matrices are all produced); (2) per-student
 "contributing factors" (SHAP attributions per enrollment, §11.C).
 
 **Five core requirements are partial:** per-class ROC/PR curves (only the best Before/After model
 per cutoff, not all 6); SHAP visualizations (global bar charts only — no beeswarm/summary plots);
 student risk analysis (probabilities exist, but no risk-tiering/intervention analysis);
-SNA visualizations (overview network plots only — no degree distributions or community-colored
-plots); reproducibility (no `requirements.txt`/pinned environment, though README documents the
-full R + Python workflow).
+SNA visualizations (overview network plots and structural metrics charts exist — degree distributions
+and community-colored plots remain); reproducibility (no `requirements.txt`/pinned environment,
+though README documents the full R + Python workflow).
 
 **Methodological findings (none invalidate the shipped results, but all should be disclosed):**
 post-hoc selection of the "best model" for exported artifacts uses test metrics
@@ -96,8 +98,8 @@ Statuses: COMPLETE / PARTIAL / MISSING / INVALID / OPTIONAL / N.A.
 |---|---|---|
 | Edge list | COMPLETE | `data/SNA_task/networks/edges_*.csv`. |
 | Adjacency list | MISSING | No export anywhere (grep for `adjacency`/`incidence` in `SNA/` and `src/` finds only the GCN's internal normalized-adjacency tensor, `src/models/gnn.py:84,105,131`). |
-| Adjacency matrix | MISSING | Same as above. |
-| Incidence matrix | MISSING | Same as above. |
+| Adjacency matrix | COMPLETE | `data/SNA_task/matrices/*_adjacency.rds` (18 sparse `dgCMatrix` files, one per network). |
+| Incidence matrix | COMPLETE | `data/SNA_task/matrices/*_incidence.rds` (14 sparse `dgCMatrix` files for bipartite student-resource networks). |
 | Bipartite graph | COMPLETE | GraphML with `type ∈ {student, resource}` vertex attribute (`SNA/scripts/network_construction.R:20-31`). |
 | Weighted graph | COMPLETE | `weight` edge attribute written to GraphML (`network_metrics.R:85`, `network_construction.R:39-40`). |
 | Temporal graph | COMPLETE | 12 weekly GraphML snapshots (see C). |
@@ -174,7 +176,7 @@ Statuses: COMPLETE / PARTIAL / MISSING / INVALID / OPTIONAL / N.A.
 | Requirement | Status | Evidence |
 |---|---|---|
 | Node/edge tables, GraphML, structural statistics, community outputs | COMPLETE | 55 network files (`data/SNA_task/networks/`), 36 centrality + community CSVs (`data/SNA_task/metrics/`), `reports/tables/network_statistics.csv`, `community_summary.csv`. |
-| SNA visualizations | PARTIAL | 18 overview network plots (`reports/figures/SNA/*.png`, Fruchterman–Reingold, BFS-subsampled, `SNA/scripts/visualization.R:14-58`). Missing: degree distributions, community-colored plots. |
+| SNA visualizations | PARTIAL | 20 PNGs in `reports/figures/SNA/`: 18 overview network plots (Fruchterman–Reingold, BFS-subsampled, `SNA/scripts/visualization.R:14-58`) + 2 structural metrics charts (4-panel comparison of core networks, 4-panel temporal evolution week -4 to 7). Missing: degree distributions, community-colored plots. |
 | ML figures | COMPLETE | 14 PNGs in `reports/figures/ML/`: ROC/PR curves per class, confusion heatmaps, Before/After macro-F1 and ROC-AUC comparisons, per-class gain charts, SHAP bars. |
 | Comparative + final reports, presentation | COMPLETE | `reports/comparative_report.md`, `reports/final_report.md`, `reports/GRASP_Project_Report.md`, `reports/GRASP_presentation.pptx`. **Issue:** `GRASP_Project_Report.md` still contains `[FILL IN YOUR NAME/ID/GROUP/COURSE]` placeholders (lines 7-10) and 6 `[SCREENSHOT]` markers (lines 138, 158, 177, 220, 261, 298). |
 | Reproducibility | PARTIAL | README §9-10 documents the full R + Python run order and dependencies; `tests/test_smoke.py` verifies artifacts; Git LFS tracks data. Missing: `requirements.txt`/`environment.yml`/pinned versions. |
@@ -221,19 +223,18 @@ Statuses: COMPLETE / PARTIAL / MISSING / INVALID / OPTIONAL / N.A.
 
 **Core (from the proposal, not implemented):**
 
-1. **Adjacency list, adjacency matrix, incidence matrix exports** (§8.3). Only edge-list CSVs and GraphML exist. Cheap fix: derive from existing GraphML with `igraph::as_adjacency_matrix` / bipartite incidence in R.
+1. **Adjacency list export** (§8.3). Edge-list CSVs, GraphML, adjacency matrices, and incidence matrices are now produced (`data/SNA_task/matrices/*.rds`, 32 files). Only the adjacency list format remains unexported.
 2. **Per-student contributing factors** (§11.C). `predictions_day*.csv` has the four probabilities but no per-enrollment feature attributions.
-3. **Greedy modularity** (§8.2, the proposal's alternative to Louvain). Louvain + modularity score is delivered, so this is minor.
-4. **Degree-distribution and community-colored network visualizations** (Expected Outputs A: "visualizations").
 
 **Partial/incomplete:**
 
-5. **Per-class ROC/PR curves for all six models** — curves exist only for the best Before/After model per cutoff.
-6. **SHAP breadth and plots** — XGBoost only; global bars only.
-7. **Student risk analysis** — probabilities only; no risk-tiering.
-8. **Reproducibility file** — no `requirements.txt`/pinned environment.
-9. **Fairness scope** — `region` not a group; LightGBM only.
-10. **Data report** as a standalone document (content exists inside `GRASP_Project_Report.md` §2).
+3. **Per-class ROC/PR curves for all six models** — curves exist only for the best Before/After model per cutoff.
+4. **SHAP breadth and plots** — XGBoost only; global bars only.
+5. **Student risk analysis** — probabilities only; no risk-tiering.
+6. **SNA visualizations** — 18 overview plots + 2 structural metrics charts exist; degree distributions and community-colored plots remain.
+7. **Reproducibility file** — no `requirements.txt`/pinned environment.
+8. **Fairness scope** — `region` not a group; LightGBM only.
+9. **Data report** as a standalone document (content exists inside `GRASP_Project_Report.md` §2).
 
 **Report-quality issues:**
 
@@ -286,13 +287,13 @@ Statuses: COMPLETE / PARTIAL / MISSING / INVALID / OPTIONAL / N.A.
 
 ## 7. Final Answers
 
-1. **Is the project fully compliant with its original proposal?** No — but close. 88.8 % of core requirement items are fully verified (49/58), 5 are partial, 4 are missing (adjacency list/matrix, incidence matrix, per-student contributing factors). No core requirement is INVALID.
+1. **Is the project fully compliant with its original proposal?** No — but very close. 91.4 % of core requirement items are fully verified (51/58), 5 are partial, 2 are missing (adjacency list export, per-student contributing factors). No core requirement is INVALID.
 2. **Which objectives have been achieved?** All 10 objectives are implemented; 9 are fully verified (1–7, 9, 10). Objective 8 (network-feature contribution per class) is PARTIAL: the evidence is single-model (XGBoost SHAP + per-class gains), and the best model (LightGBM) is not explained.
-3. **Which required components remain incomplete?** See §4: the four missing items, the five partial items, and the report-quality issues (placeholders, untracked diagnosis report).
+3. **Which required components remain incomplete?** See §4: the two missing items, the five partial items, and the report-quality issues (placeholders, untracked diagnosis report).
 4. **What is the minimum work necessary before final submission?** The four Critical items in §6: fill placeholders/screenshots, commit the diagnosis report, disclose the test-selection caveat, and implement-or-document per-student contributing factors. Estimated effort: 1–2 focused sessions; no model retraining required.
 5. **Which optional extensions should be excluded from the current scope?** Dashboard, calibration, temporal graph learning, multiplex networks, robustness, cross-module generalization, comparative network analysis, and the cosine-vs-jaccard comparison. The GCN, fairness analysis, bipartite community detection, and the ablation experiment are already implemented and can be claimed as delivered optional extensions.
 6. **Is the project ready for final documentation and presentation?** Not yet. After the Critical items (especially placeholders and the two disclosure items), yes — the presentation (`reports/GRASP_presentation.pptx`), final report, comparative report, and README are otherwise complete and consistent with the artifacts.
 
 ## 8. Verdict
 
-The implementation is a **high-fidelity, methodologically sound realization of the EduGraph proposal**: every experiment family, network, metric, and feature group proposed in the core is present, verified in code and artifacts, and produced by a reproducible R + Python pipeline with train-only tuning, identical stratified splits, and cutoff-respecting temporal construction. The shortfall is concentrated in three places: (a) three of the seven network *representation exports*, (b) the per-student attribution deliverable, and (c) report polish and transparency (placeholders, one undisclosed test-selection detail). None of these invalidate the published results; all are fixable without new modeling. With the Critical items addressed, the project can be submitted as substantially complete, with optional extensions clearly scoped out.
+The implementation is a **high-fidelity, methodologically sound realization of the EduGraph proposal**: every experiment family, network, metric, and feature group proposed in the core is present, verified in code and artifacts, and produced by a reproducible R + Python pipeline with train-only tuning, identical stratified splits, and cutoff-respecting temporal construction. The shortfall is concentrated in two places: (a) the adjacency list representation export, and (b) the per-student attribution deliverable, plus report polish and transparency (placeholders, one undisclosed test-selection detail). None of these invalidate the published results; all are fixable without new modeling. With the Critical items addressed, the project can be submitted as substantially complete, with optional extensions clearly scoped out.

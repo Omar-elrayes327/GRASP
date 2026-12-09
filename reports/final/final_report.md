@@ -6,7 +6,14 @@ EduGraph investigates whether network-derived features from student-resource lea
 
 ## 2. Data and SNA outputs
 
-OULAD: 32,593 enrollments, 10.6M VLE interactions, 206 assessments. The R SNA pipeline produced student-resource bipartite networks, student-student and resource-resource projections, weekly snapshots, node centralities (degree, weighted degree, betweenness, closeness, pagerank), and Louvain communities for each cutoff. See `reports/tables/network_statistics.csv`, `community_summary.csv`, and `reports/figures/SNA/`.
+OULAD: 32,593 enrollments, 10.6M VLE interactions, 206 assessments. The R SNA pipeline produced:
+- **18 networks**: 6 core (student-resource bipartite, student-student projection, resource-resource projection at Day 28/56) + 12 weekly snapshots (weeks -4 to 7)
+- **Node metrics**: degree, weighted degree, betweenness, closeness, PageRank, Louvain community assignments
+- **Structural metrics**: diameter, average path length, degree assortativity, clustering coefficient, component structure
+- **Sparse matrix exports**: adjacency matrices for all networks + incidence matrices for bipartite networks (32 `.rds` files)
+- **Degree distribution analysis**: full degree histograms per network
+
+See `reports/tables/network_statistics.csv`, `community_summary.csv`, `degree_distribution.csv`, `data/SNA_task/matrices/`, and `reports/figures/SNA/`.
 
 ## 3. Feature engineering (Phase 5)
 
@@ -204,7 +211,12 @@ Per-enrollment class probabilities from the best network-aware model are in `dat
 
 ## 9. Visualizations
 
-ROC and PR curves (per class, Before vs After SNA), model comparison charts, per-class gain charts, and SHAP importance plots are in `reports/figures/ML/`. SNA overview plots are in `reports/figures/SNA/`.
+**ML visualizations** (`reports/figures/ML/`): ROC and PR curves (per class, Before vs After SNA), model comparison charts (macro-F1, ROC-AUC), per-class gain charts, confusion matrix heatmaps, and SHAP importance plots.
+
+**SNA visualizations** (`reports/figures/SNA/`):
+- 18 network overview plots (Fruchterman-Reingold layout, BFS-subsampled for large graphs)
+- Structural metrics comparison: 4-panel bar chart comparing diameter, average path length, assortativity, and clustering coefficient across the 6 core networks
+- Temporal evolution: 4-panel line chart showing how average path length, assortativity, clustering, and community count evolve from week -4 to week 7
 
 ## 10. Limitations
 
@@ -230,4 +242,12 @@ ROC and PR curves (per class, Before vs After SNA), model comparison charts, per
 
 ## 12. Conclusions
 
-Network features add consistent gains over traditional features at both cutoffs, with the largest relative improvements at the earlier Day 28 cutoff. XGBoost is the strongest model overall. Day 56 predictions are more accurate than Day 28 across all models, and the model ranking is stable. See `reports/comparative_report.md` for the detailed comparison.
+Network features add consistent gains over traditional features at both cutoffs, with the largest relative improvements at the earlier Day 28 cutoff. LightGBM is the strongest model overall (macro-F1: 0.4805 at Day 28, 0.5444 at Day 56). Day 56 predictions are more accurate than Day 28 across all models, and the model ranking is stable.
+
+**Key structural findings from SNA:**
+- Bipartite student-resource networks show strong negative assortativity (-0.53), confirming the expected hub-periphery structure
+- Projected networks (student-student, resource-resource) show positive assortativity (0.17, 0.62-0.74), indicating homophilic connections
+- Small-world properties: short average path lengths (2.08-2.09 for bipartite, 3.35-3.45 for projections) with high clustering
+- Temporal stability: network structure stabilizes after week 0, with community count plateauing around 10,000-12,000
+
+See `reports/tables/experiment_comparison.csv` for the full 24-experiment results and `reports/figures/SNA/structural_metrics_comparison.png` for structural comparisons.
