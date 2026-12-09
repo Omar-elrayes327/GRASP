@@ -138,11 +138,12 @@ Nine phases, mapped to the proposal's work plan:
 | 2 | Network construction (R) | `SNA/scripts/network_construction.R` |
 | 3 | Network metrics & centralities (R) | `SNA/scripts/network_metrics.R` |
 | 4 | Community detection (R) | `SNA/scripts/community_detection.R` |
-| 5 | Visualization (R) + feature engineering (Python) | `SNA/scripts/visualization.R`, `src/features/` |
-| 6 | Tune + train ML **Before SNA** | `src/pipelines/phase6_before_sna.py` |
-| 7 | Tune + train ML **After SNA** + GCN | `src/pipelines/phase7_after_sna.py` |
-| 8 | Comparison, SHAP, fairness | `src/pipelines/phase8_eval.py` |
-| 9 | Final report, curves, presentation | `src/pipelines/phase9_finalize.py` |
+| 5 | Bipartite analyses (R) | `SNA/scripts/bipartite_*.R` (4 scripts) |
+| 6 | Visualization (R) + feature engineering (Python) | `SNA/scripts/visualization.R`, `src/features/` |
+| 7 | Tune + train ML **Before SNA** | `src/pipelines/phase6_before_sna.py` |
+| 8 | Tune + train ML **After SNA** + GCN | `src/pipelines/phase7_after_sna.py` |
+| 9 | Comparison, SHAP, fairness | `src/pipelines/phase8_eval.py` |
+| 10 | Final report, curves, presentation | `src/pipelines/phase9_finalize.py` |
 
 ---
 
@@ -190,7 +191,7 @@ starts until its end) to show how the interaction structure evolves.
 - `data/SNA_task/matrices/` — sparse adjacency matrices (`*_adjacency.rds`) for all 18 networks and incidence matrices (`*_incidence.rds`) for the 14 bipartite graphs (student × resource)
 - `reports/tables/network_statistics.csv` — structural metrics including density, components, largest component, diameter, average path length, degree assortativity, and clustering coefficient
 - `reports/tables/community_summary.csv`, `degree_distribution.csv`
-- `reports/figures/SNA/` — network overviews, weekly snapshots, and degree distribution plot (`degree_distribution.png`)
+- `reports/figures/SNA/` — 20 visualizations: 18 network overviews (weekly snapshots + core networks), structural metrics comparison chart (4-panel bar chart of diameter, path length, assortativity, clustering across 6 core networks), and temporal evolution chart (4-panel line chart showing metric changes from week −4 to week 7)
 
 Full methodology: [SNA/README.md](SNA/README.md) and
 [data/data_documentation/network_methodology.md](data/data_documentation/network_methodology.md).
@@ -278,7 +279,7 @@ Implementation: [src/models/gnn.py](src/models/gnn.py).
 
 ### 5.5 Evaluation metrics
 
-Accuracy, Cohen's kappa, top-2/top-3 accuracy, macro/weighted/micro precision-recall-F1,
+Cohen's kappa, top-2/top-3 accuracy, macro/weighted/micro precision-recall-F1,
 per-class precision/recall/F1, one-vs-rest ROC-AUC and PR-AUC per class and macro-averaged.
 Implementation: [src/evaluation/metrics.py](src/evaluation/metrics.py).
 
@@ -286,7 +287,7 @@ Implementation: [src/evaluation/metrics.py](src/evaluation/metrics.py).
 
 ## 6. Results
 
-### 6.1 All 28 experiments (7 models × 2 settings × 2 cutoffs)
+### 6.1 All experiments (6 tabular models + GCN × 2 settings × 2 cutoffs)
 
 Macro-F1 with model ranking; the full metric tables are in `reports/tables/ml_*.csv`
 and [reports/final_report.md](reports/final_report.md).
@@ -294,34 +295,34 @@ and [reports/final_report.md](reports/final_report.md).
 **Model selection uses 5-fold CV macro-F1** (not test-set performance) to avoid overfitting
 to the test split.
 
-| Cutoff | Setting | Model | Accuracy | Macro-F1 | ROC-AUC |
-|---|---|---|---|---|---|
-| Day 28 | Before SNA | XGBoost | 0.5872 | 0.4894 | 0.8040 |
-| | | LightGBM | 0.5831 | 0.4854 | 0.8009 |
-| | | MLP | 0.5855 | 0.4834 | 0.8012 |
-| | | Logistic Regression | 0.5815 | 0.4676 | 0.7950 |
-| | | Random Forest | 0.5806 | 0.4557 | 0.7954 |
-| | | k-NN | 0.5324 | 0.4494 | 0.7271 |
-| Day 28 | **After SNA** | **XGBoost** | **0.5967** | **0.4963** | **0.8113** |
-| | | LightGBM | 0.5950 | 0.4950 | 0.8091 |
-| | | MLP | 0.5917 | 0.4772 | 0.8054 |
-| | | Logistic Regression | 0.5877 | 0.4745 | 0.7990 |
-| | | k-NN | 0.5667 | 0.4654 | 0.7511 |
-| | | Random Forest | 0.5831 | 0.4632 | 0.7950 |
-| | | GCN | 0.5004 | 0.4882 | 0.7966 |
-| Day 56 | Before SNA | MLP | 0.6193 | 0.5495 | 0.8278 |
-| | | XGBoost | 0.6193 | 0.5369 | 0.8345 |
-| | | LightGBM | 0.6141 | 0.5314 | 0.8279 |
-| | | Logistic Regression | 0.6154 | 0.5155 | 0.8233 |
-| | | Random Forest | 0.6122 | 0.5113 | 0.8248 |
-| | | k-NN | 0.5709 | 0.4942 | 0.7716 |
-| Day 56 | **After SNA** | **LightGBM** | 0.6208 | **0.5403** | 0.8356 |
-| | | XGBoost | **0.6240** | 0.5390 | **0.8363** |
-| | | MLP | 0.6139 | 0.5337 | 0.8211 |
-| | | Logistic Regression | 0.6185 | 0.5266 | 0.8280 |
-| | | Random Forest | 0.6171 | 0.5156 | 0.8281 |
-| | | GCN | 0.5248 | 0.5089 | 0.8231 |
-| | | k-NN | 0.5667 | 0.4884 | 0.7630 |
+| Cutoff | Setting | Model | Macro-F1 | ROC-AUC |
+|---|---|---|---|---|
+| Day 28 | Before SNA | XGBoost | 0.4894 | 0.8040 |
+| | | LightGBM | 0.4854 | 0.8009 |
+| | | MLP | 0.4834 | 0.8012 |
+| | | Logistic Regression | 0.4676 | 0.7950 |
+| | | Random Forest | 0.4557 | 0.7954 |
+| | | k-NN | 0.4494 | 0.7271 |
+| Day 28 | **After SNA** | **XGBoost** | **0.4963** | **0.8113** |
+| | | LightGBM | 0.4950 | 0.8091 |
+| | | MLP | 0.4772 | 0.8054 |
+| | | Logistic Regression | 0.4745 | 0.7990 |
+| | | k-NN | 0.4654 | 0.7511 |
+| | | Random Forest | 0.4632 | 0.7950 |
+| | | GCN | 0.4882 | 0.7966 |
+| Day 56 | Before SNA | MLP | 0.5495 | 0.8278 |
+| | | XGBoost | 0.5369 | 0.8345 |
+| | | LightGBM | 0.5314 | 0.8279 |
+| | | Logistic Regression | 0.5155 | 0.8233 |
+| | | Random Forest | 0.5113 | 0.8248 |
+| | | k-NN | 0.4942 | 0.7716 |
+| Day 56 | **After SNA** | **LightGBM** | **0.5403** | 0.8356 |
+| | | XGBoost | 0.5390 | **0.8363** |
+| | | MLP | 0.5337 | 0.8211 |
+| | | Logistic Regression | 0.5266 | 0.8280 |
+| | | Random Forest | 0.5156 | 0.8281 |
+| | | GCN | 0.5089 | 0.8231 |
+| | | k-NN | 0.4884 | 0.7630 |
 
 ### 6.2 Effect of the network features (Δ After − Before)
 
@@ -402,7 +403,6 @@ in `artifacts/models/manifest.csv`:
 
 ```
 .
-├── main.py                     # CLI entrypoint
 ├── configs/                    # R configuration + helpers (sna_config.R, sna_helpers.R)
 ├── data/
 │   ├── raw/                    # OULAD raw tables (studentVle.csv & vle.csv via Git LFS)
@@ -413,28 +413,28 @@ in `artifacts/models/manifest.csv`:
 ├── SNA/
 │   ├── README.md               # SNA methodology + output notes
 │   └── scripts/                # Part A: data_preparation → network_construction →
-│                               #         network_metrics → community_detection → visualization
+│                               #         network_metrics → community_detection →
+│                               #         bipartite analyses → visualization
 ├── src/
 │   ├── data_processing/        # clean.py, split.py (shared stratified split)
 │   ├── features/               # demographics, activity, assessments, network, temporal, assemble
-│   ├── models/                 # baselines.py (6 tabular models), gnn.py (GCN)
+│   ├── models/                 # baselines.py (6 tabular models), gnn.py (GCN), tuning.py
 │   ├── evaluation/             # metrics.py, explain.py (SHAP), gcn_explain.py (GCN saliency),
 │   │                           # fairness.py (disparity metrics)
 │   ├── visualization/plots.py  # ROC/PR, comparison, gains, SHAP figures
 │   └── pipelines/              # experiment.py (shared runner), phase6_*.py … phase9_*.py,
 │                               # export_models.py
 ├── artifacts/models/           # Best-model joblib bundles + manifest (gitignored)
-├── notebooks/demo_predictions.ipynb   # Predict with exported bundles
-├── dashboard/                  # app.py + components (results browser)
+├── dashboard/                  # app.py + components (placeholder)
 ├── reports/
-│   ├── GRASP_Project_Report.md # Assignment report (fill in name/ID/group + screenshots)
-│   ├── final_report.md         # Phase 9 full results
-│   ├── comparative_report.md   # Phase 8 before-vs-after comparison
-│   ├── GRASP_presentation.pptx # 18-slide presentation
-│   ├── figures/SNA/            # Network overviews + weekly snapshots
+│   ├── GRASP_Combined_Report.md # Comprehensive project report
+│   ├── GRASP_Project_Proposal.docx # Word project proposal
+│   ├── GRASP_Project_Proposal.pptx # Slide deck proposal
+│   ├── final/                  # Final report + compliance audit
+│   ├── figures/SNA/            # Network overviews, structural metrics charts, temporal plots
 │   ├── figures/ML/             # ROC/PR curves, comparison, SHAP, confusion matrices
-│   └── tables/                 # All result CSVs (models, gains, SHAP, fairness, …)
-├── tests/test_smoke.py         # 6 smoke tests
+│   └── tables/                 # All result CSVs (models, gains, SHAP, fairness, degree dist, …)
+├── tests/test_smoke.py         # Smoke tests
 └── proposal/project proposal.pdf
 ```
 
@@ -449,10 +449,14 @@ From the repository root, in R:
 ```r
 install.packages(c("data.table", "igraph", "Matrix"))
 source("SNA/scripts/data_preparation.R")     # Phase 1: clean + prepare
-source("SNA/scripts/network_construction.R") # Phase 2: build the 3 networks
-source("SNA/scripts/network_metrics.R")      # Phase 3: centrality + degree metrics
-source("SNA/scripts/community_detection.R")  # Phase 4: communities
-source("SNA/scripts/visualization.R")        # Phase 5: plots + weekly snapshots
+source("SNA/scripts/network_construction.R") # Phase 2: build the 3 networks + weekly snapshots
+source("SNA/scripts/network_metrics.R")      # Phase 3: centrality + structural metrics
+source("SNA/scripts/community_detection.R")  # Phase 4: Louvain communities
+source("SNA/scripts/bipartite_all_timewindows.R")    # Phase 5a: bipartite across time windows
+source("SNA/scripts/bipartite_by_outcome.R")         # Phase 5b: bipartite by outcome
+source("SNA/scripts/bipartite_community_resource.R") # Phase 5c: community-resource analysis
+source("SNA/scripts/bipartite_outcome_extended.R")   # Phase 5d: extended outcome analysis
+source("SNA/scripts/visualization.R")        # Phase 6: plots + structural metrics charts
 ```
 
 ### 9.2 Part B — ML pipeline (Python)
@@ -538,12 +542,11 @@ There is no `requirements.txt`; install the packages above with `pip`
 | Document | Contents |
 |---|---|
 | [README.md](README.md) | This overview |
-| [reports/GRASP_Project_Report.md](reports/GRASP_Project_Report.md) | Full assignment report (problem statement, dataset, code explanations, results, insights) — fill in name/ID/group and `[SCREENSHOT]` markers |
-| [reports/final_report.md](reports/final_report.md) | All 28 experiments, rankings, SHAP, fairness, limitations |
-| [reports/comparative_report.md](reports/comparative_report.md) | Detailed Before-vs-After SNA comparison |
-| [reports/part_b_ml_audit.md](reports/part_b_ml_audit.md) | Part B ML audit (B1–B6 compliance, all weaknesses addressed) |
-| [reports/updated_results_summary.md](reports/updated_results_summary.md) | Updated results with temporal features and B6 enhancements |
-| [reports/b6_implementation_summary.md](reports/b6_implementation_summary.md) | B6 implementation details and weakness fixes |
+| [reports/GRASP_Combined_Report.md](reports/GRASP_Combined_Report.md) | Comprehensive project report with compliance audit |
+| [reports/final/final_report.md](reports/final/final_report.md) | All experiments, rankings, SHAP, fairness, limitations |
+| [reports/final/final_proposal_compliance_audit.md](reports/final/final_proposal_compliance_audit.md) | EduGraph proposal compliance audit (91.4% coverage) |
+| [reports/GRASP_Project_Proposal.docx](reports/GRASP_Project_Proposal.docx) | Word project proposal |
+| [reports/GRASP_Project_Proposal.pptx](reports/GRASP_Project_Proposal.pptx) | Slide deck proposal (19 slides) |
 | [SNA/README.md](SNA/README.md) | SNA pipeline methodology and outputs |
 | [data/data_documentation/er_diagram.md](data/data_documentation/er_diagram.md) | Entity-relationship diagram of the 7 OULAD tables |
 | [proposal/project proposal.pdf](proposal/project%20proposal.pdf) | Original project proposal (objectives + work plan) |
