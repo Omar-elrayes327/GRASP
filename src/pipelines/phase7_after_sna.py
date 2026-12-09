@@ -51,7 +51,10 @@ def integrate_gcn(root, cutoff: int) -> None:
         proba[f"gcn__{cls}"] = out["test_proba"][:, i]
     proba.to_csv(proba_path, index=False)
 
-    best_name = results.loc[results["macro_f1"].idxmax(), "model"]
+    if "cv_macro_f1" in results.columns:
+        best_name = results.loc[results["cv_macro_f1"].idxmax(), "model"]
+    else:
+        best_name = results.loc[results["macro_f1"].idxmax(), "model"]
     if best_name == name:
         features = pd.read_csv(root / "data" / "processed" / f"features_day{cutoff}.csv")
         predictions = features[KEY_COLS + [SPLIT_COL, "final_result"]].copy()

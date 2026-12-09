@@ -41,6 +41,7 @@ MODEL_NAMES = {
 MODEL_NAMES_INV = {display: internal for internal, display in MODEL_NAMES.items()}
 KEY_AND_TARGET = set(KEY_COLS) | {"final_result", SPLIT_COL}
 NETWORK_PREFIXES = ("ss_", "sr_")
+TEMPORAL_PREFIX = "temp_"
 MODE_FILE_NAMES = {"traditional": "ml_before_sna", "network": "ml_after_sna"}
 CONFUSION_FILE_NAMES = {"traditional": "confusion_before_sna", "network": "confusion_after_sna"}
 PROBA_FILE_NAMES = {"traditional": "test_proba_before_sna", "network": "test_proba_after_sna"}
@@ -110,6 +111,13 @@ def run_experiment(root: Path, cutoff: int, mode: str) -> pd.DataFrame:
     print(f"  [{mode}] preprocessor fitted on train only: {X_train.shape[1]} features")
     models = tune_models(root, cutoff, mode, X_train, y_train)
 
+    import json
+    cache_path = root / "artifacts" / "models" / "tuning_cache" / f"tuned_{mode}_day{cutoff}.json"
+    cv_scores = {}
+    if cache_path.exists():
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+        cv_scores = {MODEL_NAMES[k]: v["cv_mean"] for k, v in cache.items() if k in MODEL_NAMES}
+
     rows, confusions = [], []
     test_proba_cols = {}
     for name, model in models.items():
@@ -118,7 +126,10 @@ def run_experiment(root: Path, cutoff: int, mode: str) -> pd.DataFrame:
         y_pred = model.predict(X_test)
         y_pred_labels = np.asarray(CLASSES)[y_pred]
         metrics = evaluate(y_test_labels, y_pred_labels, y_proba, CLASSES)
-        rows.append({"model": MODEL_NAMES[name], **metrics})
+        row = {"model": MODEL_NAMES[name], **metrics}
+        if MODEL_NAMES[name] in cv_scores:
+            row["cv_macro_f1"] = cv_scores[MODEL_NAMES[name]]
+        rows.append(row)
         conf = confusion_table(y_test_labels, y_pred_labels, CLASSES)
         conf.insert(0, "model", MODEL_NAMES[name])
         confusions.append(conf)
@@ -143,11 +154,16 @@ def run_experiment(root: Path, cutoff: int, mode: str) -> pd.DataFrame:
         index=False,
     )
 
-    # Full-data class probabilities from the best model (by macro F1).
+    if cv_scores:
+        best_name = max(cv_scores, key=cv_scores.get)
+        print(f"  [{mode}] best model by CV macro-F1: {best_name} "
+              f"(CV={cv_scores[best_name]:.4f})")
+    else:
+        best_name = results.loc[results["macro_f1"].idxmax(), "model"]
+        print(f"  [{mode}] best model by test macro-F1 (fallback): {best_name}")
+    best_model = models[MODEL_NAMES_INV[best_name]]
     features = prepared["features"]
     preprocessor = prepared["preprocessor"]
-    best_name = results.loc[results["macro_f1"].idxmax(), "model"]
-    best_model = models[MODEL_NAMES_INV[best_name]]  # tuned model, already fitted on train
     X_full = preprocessor.transform(features[feature_cols])
     full_proba = best_model.predict_proba(X_full)
     predictions = features[KEY_COLS + [SPLIT_COL, "final_result"]].copy()
@@ -158,5 +174,5 @@ def run_experiment(root: Path, cutoff: int, mode: str) -> pd.DataFrame:
     predictions.to_csv(
         root / "data" / "processed" / f"predictions_day{cutoff}.csv", index=False
     )
-    print(f"  [{mode}] best model: {best_name}; full predictions saved")
+    print(f"  [{mode}] full predictions saved")
     return results

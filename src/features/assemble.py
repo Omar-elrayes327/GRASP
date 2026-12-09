@@ -18,6 +18,7 @@ from src.features.activity import build_activity
 from src.features.assessments import build_assessment
 from src.features.demographics import build_demographics
 from src.features.network import build_network
+from src.features.temporal import build_temporal
 
 CUTOFFS = (28, 56)
 
@@ -45,22 +46,24 @@ def main() -> None:
         clean["vle"],
         CUTOFFS,
     )
+    temporal = build_temporal(root / "data" / "SNA_task" / "metrics", enrollments)
 
     for cutoff in CUTOFFS:
         features = (
             demographics.merge(activity[cutoff], on=KEY_COLS, how="left")
             .merge(assessment[cutoff], on=KEY_COLS, how="left")
             .merge(network[cutoff], on=KEY_COLS, how="left")
+            .merge(temporal, on=KEY_COLS, how="left")
         )
         features = features.merge(split, on=KEY_COLS, how="left")
         target = features.pop("final_result")
         features.insert(len(KEY_COLS), "final_result", target)
         out_path = root / "data" / "processed" / f"features_day{cutoff}.csv"
         features.to_csv(out_path, index=False)
-        network_cols = [c for c in features.columns if c.startswith(("ss_", "sr_"))]
+        network_cols = [c for c in features.columns if c.startswith(("ss_", "sr_", "temp_"))]
         print(
             f"features_day{cutoff}.csv: {features.shape[0]} rows, "
-            f"{features.shape[1]} columns ({len(network_cols)} network)"
+            f"{features.shape[1]} columns ({len(network_cols)} network+temporal)"
         )
 
 

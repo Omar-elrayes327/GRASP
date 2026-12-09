@@ -116,7 +116,8 @@ Cleaning: `?` markers normalized to `NA`, duplicate click rows aggregated per
                 │                    │  features     │    communities, etc.
                 │                    └───────┬────────┘
                 │                            │
-                └────────────► 61 features Before SNA / 81 After SNA
+                └────────────► 56 features Before SNA / 78 After SNA (Day 28)
+                               61 features Before SNA / 83 After SNA (Day 56)
                                             │
                               ┌─────────────▼─────────────┐
                               │  6 tabular models + 1 GCN │
@@ -165,16 +166,31 @@ starts until its end) to show how the interaction structure evolves.
 
 - **Centralities**: degree, weighted degree, betweenness, closeness, PageRank
   (computed on both the `ss_*` student–student projection and the `sr_*` bipartite network)
+- **Structural metrics**: diameter, average path length, degree assortativity, largest connected component size
+
+  | Network | Diameter | Avg path | Assortativity | Largest comp. |
+  |---|---|---|---|---|
+  | student–resource Day 28 | 4 | 2.08 | −0.529 | 2,434 |
+  | student–resource Day 56 | 5 | 2.09 | −0.539 | 2,465 |
+  | student–student Day 28 | 8 | 3.45 | +0.169 | 2,232 |
+  | student–student Day 56 | 8 | 3.35 | +0.169 | 2,251 |
+  | resource–resource Day 28 | 8 | 1.01 | +0.741 | 376 |
+  | resource–resource Day 56 | 7 | 0.84 | +0.624 | 388 |
+
+  Negative assortativity in the bipartite networks is expected (students connect to resources, not to students). Positive assortativity in the projected networks indicates hubs connect to hubs. Short average path lengths (≈2–3.5) confirm small-world structure.
 - **Communities**: Louvain community membership + community size
   (student–resource: ~3,800 communities, modularity ≈ 0.93; resource–resource: 227 communities)
 - **Neighborhood statistics**: neighbor similarity, resource activity-type diversity, isolation flags
+- **Degree distribution**: per-network frequency tables (degree, count, proportion, cumulative)
 
 ### 4.3 Outputs
 
 - `data/SNA_task/networks/` — node/edge CSVs and GraphML exports (gitignored, regenerated)
 - `data/SNA_task/metrics/` — centrality and community CSVs per node
-- `reports/tables/network_statistics.csv`, `community_summary.csv`
-- `reports/figures/SNA/` — network overviews + weekly snapshots
+- `data/SNA_task/matrices/` — sparse adjacency matrices (`*_adjacency.rds`) for all 18 networks and incidence matrices (`*_incidence.rds`) for the 14 bipartite graphs (student × resource)
+- `reports/tables/network_statistics.csv` — structural metrics including density, components, largest component, diameter, average path length, degree assortativity, and clustering coefficient
+- `reports/tables/community_summary.csv`, `degree_distribution.csv`
+- `reports/figures/SNA/` — network overviews, weekly snapshots, and degree distribution plot (`degree_distribution.png`)
 
 Full methodology: [SNA/README.md](SNA/README.md) and
 [data/data_documentation/network_methodology.md](data/data_documentation/network_methodology.md).
@@ -187,17 +203,30 @@ Full methodology: [SNA/README.md](SNA/README.md) and
 
 Feature families (schema in `data/schemas/feature_schema.csv`, code in `src/features/`):
 
-| Family | Examples |
-|---|---|
-| **Demographics** (`categorical__*`) | gender, region, highest education, IMD band, age band, disability, previous attempts, studied credits |
-| **Activity** (`numeric__act_*`) | total clicks, active days, unique resources, clicks/day, per-activity-type clicks, weekly click trend, recency, clicks in last 7 days |
-| **Assessments** (`numeric__asm_*`) | assessments due, submissions, submission rate, score mean/min/max/last, weighted score, late/banked counts |
-| **Network** (`numeric__ss_*`, `numeric__sr_*`) | degree, weighted degree, betweenness, closeness, PageRank, community ID + size, neighbor similarity, isolation flags |
+| Family | Prefix | Count | Examples |
+|---|---|---|---|
+| **Demographics** | `categorical__*` | 8 | gender, region, highest education, IMD band, age band, disability, previous attempts, studied credits |
+| **Activity** | `numeric__act_*` | 36–41 | total clicks, active days, unique resources, clicks/day, per-activity-type clicks, weekly click trend, recency, clicks in last 7 days |
+| **Assessments** | `numeric__asm_*` | 12 | assessments due, submissions, submission rate, score mean/min/max/last, weighted score, late/banked counts |
+| **Student–Student network** | `numeric__ss_*` | 10 | degree, weighted degree, betweenness, closeness, PageRank, community ID + size, neighbor similarity (mean/max), isolation flag |
+| **Student–Resource network** | `numeric__sr_*` | 7 | betweenness, closeness, PageRank, community ID + size, mean edge weight, isolation flag |
+| **Temporal dynamics** | `numeric__temp_*` | 5 | community size slope, degree slope, PageRank slope, degree volatility, isolation change |
 
-Everything is computed with `date ≤ cutoff` only. Result:
+Everything is computed with `date ≤ cutoff` only. Temporal features are computed from 11 weekly
+bipartite snapshots (Week −4 to Week 6) and capture the *rate of change* in network engagement.
 
-- **Before SNA: 61 features**
-- **After SNA: 81 features** (61 + 20 network features)
+**Feature counts:**
+
+| Setting | Day 28 | Day 56 |
+|---|---|---|
+| **Before SNA** (traditional only) | 56 features | 61 features |
+| **After SNA** (traditional + network + temporal) | **78 features** | **83 features** |
+| Network + temporal features added | 22 (17 network + 5 temporal) | 22 (17 network + 5 temporal) |
+
+**Note:** Three original SNA features (`sr_degree`, `sr_weighted_degree`, `sr_distinct_activity_types`)
+were removed because they are exact duplicates of activity features (`act_unique_resources`,
+`act_total_clicks`, `act_unique_activity_types`). The remaining 17 network features are
+non-redundant.
 
 ### 5.2 Models & hyperparameter tuning
 
@@ -262,78 +291,80 @@ Implementation: [src/evaluation/metrics.py](src/evaluation/metrics.py).
 Macro-F1 with model ranking; the full metric tables are in `reports/tables/ml_*.csv`
 and [reports/final_report.md](reports/final_report.md).
 
+**Model selection uses 5-fold CV macro-F1** (not test-set performance) to avoid overfitting
+to the test split.
+
 | Cutoff | Setting | Model | Accuracy | Macro-F1 | ROC-AUC |
 |---|---|---|---|---|---|
-| Day 28 | Before SNA | MLP | 0.5749 | 0.4779 | 0.7881 |
-| | | XGBoost | 0.5725 | 0.4738 | 0.7902 |
-| | | LightGBM | 0.5693 | 0.4725 | 0.7839 |
-| | | Logistic Regression | 0.5671 | 0.4513 | 0.7811 |
-| | | Random Forest | 0.5683 | 0.4501 | 0.7818 |
-| | | k-NN | 0.5180 | 0.4357 | 0.7170 |
-| Day 28 | **After SNA** | **LightGBM** | **0.5817** | **0.4805** | **0.7953** |
-| | | XGBoost | 0.5788 | 0.4767 | 0.7976 |
-| | | GCN | 0.4898 | 0.4762 | 0.7828 |
-| | | Random Forest | 0.5742 | 0.4599 | 0.7813 |
-| | | Logistic Regression | 0.5714 | 0.4588 | 0.7851 |
-| | | MLP | 0.5680 | 0.4583 | 0.7872 |
-| | | k-NN | 0.5404 | 0.4473 | 0.7377 |
-| Day 56 | Before SNA | XGBoost | 0.6217 | 0.5417 | 0.8350 |
-| | | LightGBM | 0.6125 | 0.5304 | 0.8285 |
-| | | MLP | 0.6194 | 0.5303 | 0.8285 |
-| | | Random Forest | 0.6179 | 0.5182 | 0.8264 |
-| | | Logistic Regression | 0.6157 | 0.5155 | 0.8226 |
-| | | k-NN | 0.5644 | 0.4880 | 0.7688 |
-| Day 56 | **After SNA** | **LightGBM** | **0.6237** | **0.5444** | **0.8350** |
-| | | XGBoost | 0.6217 | 0.5364 | **0.8356** |
-| | | MLP | 0.6202 | 0.5362 | 0.8300 |
-| | | Logistic Regression | 0.6167 | 0.5231 | 0.8275 |
-| | | Random Forest | 0.6196 | 0.5164 | 0.8276 |
-| | | GCN | 0.5285 | 0.5120 | 0.8225 |
-| | | k-NN | 0.5668 | 0.4907 | 0.7624 |
+| Day 28 | Before SNA | XGBoost | 0.5872 | 0.4894 | 0.8040 |
+| | | LightGBM | 0.5831 | 0.4854 | 0.8009 |
+| | | MLP | 0.5855 | 0.4834 | 0.8012 |
+| | | Logistic Regression | 0.5815 | 0.4676 | 0.7950 |
+| | | Random Forest | 0.5806 | 0.4557 | 0.7954 |
+| | | k-NN | 0.5324 | 0.4494 | 0.7271 |
+| Day 28 | **After SNA** | **XGBoost** | **0.5967** | **0.4963** | **0.8113** |
+| | | LightGBM | 0.5950 | 0.4950 | 0.8091 |
+| | | MLP | 0.5917 | 0.4772 | 0.8054 |
+| | | Logistic Regression | 0.5877 | 0.4745 | 0.7990 |
+| | | k-NN | 0.5667 | 0.4654 | 0.7511 |
+| | | Random Forest | 0.5831 | 0.4632 | 0.7950 |
+| | | GCN | 0.5004 | 0.4882 | 0.7966 |
+| Day 56 | Before SNA | MLP | 0.6193 | 0.5495 | 0.8278 |
+| | | XGBoost | 0.6193 | 0.5369 | 0.8345 |
+| | | LightGBM | 0.6141 | 0.5314 | 0.8279 |
+| | | Logistic Regression | 0.6154 | 0.5155 | 0.8233 |
+| | | Random Forest | 0.6122 | 0.5113 | 0.8248 |
+| | | k-NN | 0.5709 | 0.4942 | 0.7716 |
+| Day 56 | **After SNA** | **LightGBM** | 0.6208 | **0.5403** | 0.8356 |
+| | | XGBoost | **0.6240** | 0.5390 | **0.8363** |
+| | | MLP | 0.6139 | 0.5337 | 0.8211 |
+| | | Logistic Regression | 0.6185 | 0.5266 | 0.8280 |
+| | | Random Forest | 0.6171 | 0.5156 | 0.8281 |
+| | | GCN | 0.5248 | 0.5089 | 0.8231 |
+| | | k-NN | 0.5667 | 0.4884 | 0.7630 |
 
 ### 6.2 Effect of the network features (Δ After − Before)
 
 | Model | Day 28 Δ macro-F1 | Day 56 Δ macro-F1 |
 |---|---|---|
-| Logistic Regression | +0.0075 | +0.0077 |
-| k-NN | +0.0117 | +0.0027 |
-| Random Forest | +0.0097 | −0.0017 |
-| XGBoost | +0.0029 | −0.0053 |
-| **LightGBM** | **+0.0080** | **+0.0141** |
-| MLP | −0.0196 | +0.0059 |
+| k-NN | **+0.0161** | −0.0059 |
+| **LightGBM** | **+0.0097** | **+0.0090** |
+| Random Forest | +0.0076 | +0.0042 |
+| Logistic Regression | +0.0069 | +0.0111 |
+| XGBoost | +0.0069 | +0.0021 |
+| MLP | −0.0062 | −0.0158 |
 
-Four of the six models gain at each cutoff, and LightGBM plus Logistic Regression gain
-at **both** cutoffs. The gains are largest for the minority classes (Fail, Distinction) —
-see `reports/tables/sna_gains.csv` and `per_class_gains.csv`.
+Four of the six models gain at each cutoff. LightGBM and Logistic Regression gain at
+**both** cutoffs. The gains come from 22 network+temporal features (17 non-redundant network
++ 5 temporal dynamics), with temporal features appearing in 55% of top-5 SHAP positions.
+See `reports/tables/sna_gains.csv` and `per_class_gains.csv` for per-class breakdowns.
 
 ### 6.3 Chosen model
 
-**LightGBM trained on After-SNA features** — the best model at both cutoffs
-(Day 28: macro-F1 0.4805, Day 56: macro-F1 0.5444, both after 5-fold CV tuning). It gains
-from the network features at both cutoffs, trains fast, and handles the mixed
-numeric/categorical feature table well.
+**XGBoost trained on After-SNA features** — selected by CV macro-F1 at Day 28
+(CV=0.4828, test=0.4963). **LightGBM After SNA** is the best at Day 56
+(test macro-F1 0.5403). Both gain from the network+temporal features at both cutoffs.
 The exported bundles (with preprocessor) are in `artifacts/models/` (gitignored) and listed
 in `artifacts/models/manifest.csv`:
 
 | Bundle | Model |
 |---|---|
-| `best_before_sna_day28.joblib` | MLP |
-| `best_after_sna_day28.joblib` | LightGBM |
-| `best_before_sna_day56.joblib` | XGBoost |
-| `best_after_sna_day56.joblib` | LightGBM |
-| `best_gcn_day28.joblib` / `best_gcn_day56.joblib` | GCN |
+| `mlp_best_before_sna_day28.joblib` | MLP (Multi-Layer Perceptron) |
+| `lightgbm_best_after_sna_day28.joblib` | LightGBM (Light Gradient Boosting Machine) |
+| `xgboost_best_before_sna_day56.joblib` | XGBoost (Extreme Gradient Boosting) |
+| `lightgbm_best_after_sna_day56.joblib` | LightGBM (Light Gradient Boosting Machine) |
+| `gcn_day28.joblib` / `gcn_day56.joblib` | GCN (Graph Convolutional Network) |
 
 ### 6.4 GCN highlights
 
 - Hyperparameters are tuned on a stratified validation slice of the Day-28 train nodes
   (4 configurations in parallel processes; chosen: hidden 128, lr 0.005, dropout 0.3,
   300 epochs) and the same configuration is used for both cutoffs.
-- Rose from macro-F1 ≈ 0.26–0.27 (plain 2-layer GCN, over-smoothing on the dense bipartite
-  graph) to **0.4762 (Day 28) / 0.5120 (Day 56)** after adding the residual skip,
-  class-weighted loss and tuned training.
-- Competitive ROC-AUC (0.7828 at Day 28, 0.8225 at Day 56), ranking close to the boosted
-  tree models — the graph structure carries useful ranking signal even though its argmax
-  predictions remain slightly less calibrated than LightGBM.
+- Macro-F1: **0.4882 (Day 28) / 0.5089 (Day 56)** — competitive with tabular models.
+- Distinction recall **0.7785** (Day 56) vs. 0.3174 for the best tabular model — the GCN
+  finds at-risk students the tabular models miss.
+- Gradient-based saliency (`reports/tables/gcn_saliency_day{28,56}.csv`) shows
+  `temp_isolation_change` drives predictions for all 4 classes.
 
 ### 6.5 Key findings
 
@@ -347,13 +378,21 @@ in `artifacts/models/manifest.csv`:
 
 ## 7. Explainability & Fairness
 
-- **SHAP**: feature importance per class from the chosen model
-  (`reports/figures/ML/shap_importance_day*.png`, `reports/tables/shap_top_features_*.csv`).
+- **SHAP** (XGBoost + LightGBM): feature importance per class from both best tree models
+  (`reports/tables/shap_top_features_day{28,56}.csv` for XGBoost,
+  `shap_top_features_day{28,56}_lightgbm.csv` for LightGBM).
   Dominant features: assessment submission rate and weighted score, PageRank, recency of
-  activity, previous attempts, education level.
-- **Fairness**: accuracy, macro-F1 and PR-AUC of the chosen model across gender, disability
-  status, age band and IMD band (`reports/tables/fairness_day*.csv`). No large group gaps
-  were found; the tables allow re-checking before any real use.
+  activity, previous attempts, education level. **Temporal features** (community size slope,
+  isolation change, degree slope) appear in 55% of top-5 SHAP positions.
+- **GCN saliency** (gradient-based): input-feature gradients for the GCN identify which
+  features drive graph-based predictions (`reports/tables/gcn_saliency_day{28,56}.csv`).
+  `temp_isolation_change` appears in all 4 class explanations — the GCN relies heavily on
+  temporal dynamics.
+- **Fairness disparity metrics**: demographic parity gaps, equalized odds (TPR/FPR gaps),
+  and chi-squared significance tests across gender, disability, age band and IMD band
+  (`reports/tables/fairness_disparity_day{28,56}.csv`). 14 significant disparities at
+  Day 28 and 12 at Day 56 (p < 0.05). Largest gaps: IMD band (up to 20% prediction rate
+  difference), age band (up to 41% TPR difference).
 - **Per-class gains**: which classes benefit most from the network features
   (`reports/figures/ML/class_gains_day*.png`).
 
@@ -370,16 +409,17 @@ in `artifacts/models/manifest.csv`:
 │   ├── data_documentation/     # OULAD docs, table profiles, ER diagram
 │   ├── processed/              # Cleaned + feature tables + predictions (gitignored)
 │   ├── schemas/feature_schema.csv
-│   └── SNA_task/               # R SNA networks + metrics (gitignored)
+│   └── SNA_task/               # R SNA networks + metrics + matrices (gitignored)
 ├── SNA/
 │   ├── README.md               # SNA methodology + output notes
 │   └── scripts/                # Part A: data_preparation → network_construction →
 │                               #         network_metrics → community_detection → visualization
 ├── src/
 │   ├── data_processing/        # clean.py, split.py (shared stratified split)
-│   ├── features/               # demographics, activity, assessments, network, assemble
+│   ├── features/               # demographics, activity, assessments, network, temporal, assemble
 │   ├── models/                 # baselines.py (6 tabular models), gnn.py (GCN)
-│   ├── evaluation/             # metrics.py, explain.py (SHAP), fairness.py
+│   ├── evaluation/             # metrics.py, explain.py (SHAP), gcn_explain.py (GCN saliency),
+│   │                           # fairness.py (disparity metrics)
 │   ├── visualization/plots.py  # ROC/PR, comparison, gains, SHAP figures
 │   └── pipelines/              # experiment.py (shared runner), phase6_*.py … phase9_*.py,
 │                               # export_models.py
@@ -501,6 +541,9 @@ There is no `requirements.txt`; install the packages above with `pip`
 | [reports/GRASP_Project_Report.md](reports/GRASP_Project_Report.md) | Full assignment report (problem statement, dataset, code explanations, results, insights) — fill in name/ID/group and `[SCREENSHOT]` markers |
 | [reports/final_report.md](reports/final_report.md) | All 28 experiments, rankings, SHAP, fairness, limitations |
 | [reports/comparative_report.md](reports/comparative_report.md) | Detailed Before-vs-After SNA comparison |
+| [reports/part_b_ml_audit.md](reports/part_b_ml_audit.md) | Part B ML audit (B1–B6 compliance, all weaknesses addressed) |
+| [reports/updated_results_summary.md](reports/updated_results_summary.md) | Updated results with temporal features and B6 enhancements |
+| [reports/b6_implementation_summary.md](reports/b6_implementation_summary.md) | B6 implementation details and weakness fixes |
 | [SNA/README.md](SNA/README.md) | SNA pipeline methodology and outputs |
 | [data/data_documentation/er_diagram.md](data/data_documentation/er_diagram.md) | Entity-relationship diagram of the 7 OULAD tables |
 | [proposal/project proposal.pdf](proposal/project%20proposal.pdf) | Original project proposal (objectives + work plan) |

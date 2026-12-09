@@ -17,7 +17,8 @@ import pandas as pd
 
 from src.data_processing.clean import KEY_COLS, project_root
 from src.evaluation.explain import shap_importance, shap_top_features_csv
-from src.evaluation.fairness import group_fairness
+from src.evaluation.fairness import compute_disparity_metrics, group_fairness
+from src.evaluation.gcn_explain import gcn_feature_saliency, gcn_saliency_csv
 from src.models.tuning import tune_models
 from src.pipelines.experiment import CLASSES, CUTOFFS, MODEL_NAMES_INV, prepare_experiment
 from src.visualization.plots import plot_class_gains, plot_model_comparison, plot_shap_bars
@@ -75,13 +76,19 @@ def run_shap(root: Path, tables_dir: Path, fig_dir: Path) -> None:
         prepared = prepare_experiment(root, cutoff, "network")
         tuned = tune_models(root, cutoff, "network",
                             prepared["X_train"], prepared["y_train"])
-        model = tuned["xgboost"]  # tuned XGBoost, the model used for SHAP analysis
-        sample = prepared["X_test"][:SHAP_SAMPLE]
-        tables = shap_importance(model, sample, prepared["feature_names"])
-        shap_top_features_csv(tables, tables_dir / f"shap_top_features_day{cutoff}.csv")
-        plot_shap_bars(tables, cutoff, fig_dir)
-        top5 = {cls: ", ".join(t["feature"].head(5)) for cls, t in tables.items()}
-        print(f"Day {cutoff} SHAP top-5: {top5}")
+        for model_key in ("xgboost", "lightgbm"):
+            model = tuned[model_key]
+            sample = prepared["X_test"][:SHAP_SAMPLE]
+            tables = shap_importance(model, sample, prepared["feature_names"])
+            suffix = f"_{model_key}" if model_key != "xgboost" else ""
+            shap_top_features_csv(
+                tables,
+                tables_dir / f"shap_top_features_day{cutoff}{suffix}.csv",
+            )
+            if model_key == "xgboost":
+                plot_shap_bars(tables, cutoff, fig_dir)
+            top5 = {cls: ", ".join(t["feature"].head(5)) for cls, t in tables.items()}
+            print(f"Day {cutoff} SHAP ({model_key}) top-5: {top5}")
 
 
 def run_fairness(root: Path, tables_dir: Path) -> None:
@@ -101,7 +108,20 @@ def run_fairness(root: Path, tables_dir: Path) -> None:
         fairness.insert(0, "cutoff", cutoff)
         fairness.insert(1, "model", best_model)
         fairness.to_csv(tables_dir / f"fairness_day{cutoff}.csv", index=False)
-        print(f"Day {cutoff} fairness ({best_model}) saved")
+
+        disparity = compute_disparity_metrics(merged, y_pred, y_proba, CLASSES)
+        disparity.insert(0, "cutoff", cutoff)
+        disparity.insert(1, "model", best_model)
+        disparity.to_csv(tables_dir / f"fairness_disparity_day{cutoff}.csv", index=False)
+
+        sig = disparity.loc[disparity["significant_005"]]
+        print(f"Day {cutoff} fairness ({best_model}): "
+              f"{len(sig)} significant disparities at p<0.05")
+        if not sig.empty:
+            for _, row in sig.iterrows():
+                print(f"  {row['group_var']}/{row['class']}: "
+                      f"DP gap={row['demographic_parity_gap']:.3f}, "
+                      f"TPR gap={row['tpr_gap']:.3f}, p={row['p_value']:.4f}")
 
 
 def write_comparative_report(
@@ -134,6 +154,15 @@ def write_comparative_report(
     (tables_dir.parent / "comparative_report.md").write_text(
         "\n".join(sections), encoding="utf-8"
     )
+
+
+def run_gcn_explain(root: Path, tables_dir: Path) -> None:
+    for cutoff in CUTOFFS:
+        print(f"Day {cutoff} GCN saliency (gradient-based)...")
+        tables = gcn_feature_saliency(root, cutoff)
+        gcn_saliency_csv(tables, tables_dir / f"gcn_saliency_day{cutoff}.csv")
+        top5 = {cls: ", ".join(t["feature"].head(5)) for cls, t in tables.items()}
+        print(f"  top-5: {top5}")
 
 
 def main() -> None:
@@ -174,6 +203,7 @@ def main() -> None:
     print(ranking.to_string(index=False))
 
     run_shap(root, tables_dir, fig_dir)
+    run_gcn_explain(root, tables_dir)
     run_fairness(root, tables_dir)
 
     plot_model_comparison(comparison, "macro_f1", fig_dir)

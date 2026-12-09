@@ -12,6 +12,12 @@ from src.data_processing.clean import KEY_COLS
 
 CENTRALITY_COLS = ["degree", "weighted_degree", "betweenness", "closeness", "pagerank"]
 
+DUPLICATE_COLS = {
+    "sr_degree",
+    "sr_weighted_degree",
+    "sr_distinct_activity_types",
+}
+
 
 def parse_student_id(node_id: str) -> tuple[str, str, int]:
     body = node_id.split(":", 1)[1]
@@ -29,7 +35,8 @@ def _read_students(path: Path, prefix: str) -> pd.DataFrame:
         rename["community"] = f"{prefix}_community"
         rename["community_size"] = f"{prefix}_community_size"
     frame = frame.rename(columns=rename)
-    return frame[KEY_COLS + [c for c in rename.values() if c in frame.columns]]
+    keep_cols = [c for c in rename.values() if c in frame.columns and c not in DUPLICATE_COLS]
+    return frame[KEY_COLS + keep_cols]
 
 
 def _similarity_stats(edges_path: Path, prefix: str) -> pd.DataFrame:
@@ -65,7 +72,24 @@ def build_network(
 
         ss_sim = _similarity_stats(networks_dir / f"edges_student_student_day{cutoff}.csv", "ss")
 
-        # Bipartite edge stats: mean click weight and activity-type diversity.
+        # Compute isolation flags before filtering duplicates
+        sr_raw = pd.read_csv(metrics_dir / f"student_resource_day{cutoff}_centrality.csv")
+        sr_raw = sr_raw.loc[sr_raw["type"] == "student"]
+        sr_parsed = sr_raw["id"].map(parse_student_id)
+        sr_raw[KEY_COLS] = pd.DataFrame(sr_parsed.tolist(), index=sr_raw.index)
+        sr_isolated = sr_raw[KEY_COLS + ["degree"]].copy()
+        sr_isolated["sr_isolated"] = (sr_raw["degree"] == 0).astype(int)
+        sr_isolated = sr_isolated[KEY_COLS + ["sr_isolated"]]
+
+        ss_raw = pd.read_csv(metrics_dir / f"student_student_day{cutoff}_centrality.csv")
+        ss_raw = ss_raw.loc[ss_raw["type"] == "student"]
+        ss_parsed = ss_raw["id"].map(parse_student_id)
+        ss_raw[KEY_COLS] = pd.DataFrame(ss_parsed.tolist(), index=ss_raw.index)
+        ss_isolated = ss_raw[KEY_COLS + ["degree"]].copy()
+        ss_isolated["ss_isolated"] = (ss_raw["degree"] == 0).astype(int)
+        ss_isolated = ss_isolated[KEY_COLS + ["ss_isolated"]]
+
+        # Bipartite edge stats: mean click weight.
         er = pd.read_csv(networks_dir / f"edges_student_resource_day{cutoff}.csv")
         er_parsed = er["from"].map(parse_student_id)
         er[KEY_COLS] = pd.DataFrame(er_parsed.tolist(), index=er.index)
@@ -79,7 +103,6 @@ def build_network(
             er.groupby(KEY_COLS)
             .agg(
                 sr_mean_weight=("weight", "mean"),
-                sr_distinct_activity_types=("activity_type", "nunique"),
             )
             .reset_index()
         )
@@ -89,16 +112,19 @@ def build_network(
         merged = merged.merge(sr, on=KEY_COLS, how="outer")
         merged = merged.merge(sr_comm, on=KEY_COLS, how="outer")
         merged = merged.merge(er_stats, on=KEY_COLS, how="outer")
+        merged = merged.merge(ss_isolated, on=KEY_COLS, how="left")
+        merged = merged.merge(sr_isolated, on=KEY_COLS, how="left")
 
         # Students missing from a network are isolated: zero centrality.
         centrality_fill = {
             col: 0 for col in merged.columns
             if col.startswith(("ss_", "sr_"))
             and not col.startswith(("ss_community", "sr_community"))
+            and col not in ("ss_isolated", "sr_isolated")
         }
         merged = merged.fillna(centrality_fill)
-        merged["ss_isolated"] = (merged["ss_degree"] == 0).astype(int)
-        merged["sr_isolated"] = (merged["sr_degree"] == 0).astype(int)
+        merged["ss_isolated"] = merged["ss_isolated"].fillna(1).astype(int)
+        merged["sr_isolated"] = merged["sr_isolated"].fillna(1).astype(int)
 
         results[cutoff] = merged
     return results

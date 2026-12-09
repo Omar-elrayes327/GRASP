@@ -80,6 +80,52 @@ bipartite_clustering_c4 <- function(g, v_types) {
   if (L3 > 0) num / L3 else 0
 }
 
+safe_diameter <- function(g, is_large) {
+  if (!igraph::ecount(g)) return(NA_integer_)
+  comp <- igraph::components(g)
+  largest_vids <- which(comp$membership == which.max(comp$csize))
+  if (length(largest_vids) < 2L) return(NA_integer_)
+  subg <- igraph::induced_subgraph(g, largest_vids)
+  if (is_large) {
+    if ("cutoff" %in% names(formals(igraph::diameter))) {
+      return(as.integer(igraph::diameter(subg, directed = FALSE, weights = NA,
+                                         unconnected = TRUE, cutoff = CENTRALITY_CUTOFF * 10L)))
+    }
+  }
+  as.integer(igraph::diameter(subg, directed = FALSE, weights = NA, unconnected = TRUE))
+}
+
+safe_avg_path_length <- function(g, is_large, sample_n = 1000L) {
+  if (!igraph::ecount(g)) return(NA_real_)
+  comp <- igraph::components(g)
+  largest_vids <- which(comp$membership == which.max(comp$csize))
+  if (length(largest_vids) < 2L) return(NA_real_)
+  subg <- igraph::induced_subgraph(g, largest_vids)
+  n <- igraph::vcount(subg)
+  if (is_large && n > sample_n) {
+    set.seed(42)
+    vids <- sample(igraph::V(subg), min(sample_n, n))
+    d <- igraph::distances(subg, v = vids, to = igraph::V(subg),
+                           weights = NA)
+    d[!is.finite(d)] <- NA
+    return(as.numeric(mean(d, na.rm = TRUE)))
+  }
+  avg_path_fn <- if (exists("mean_distance", where = asNamespace("igraph"), mode = "function")) {
+    igraph::mean_distance
+  } else {
+    igraph::average_path_length
+  }
+  as.numeric(avg_path_fn(subg, directed = FALSE, unconnected = TRUE))
+}
+
+safe_assortativity <- function(g) {
+  if (!igraph::ecount(g)) return(NA_real_)
+  deg <- igraph::degree(g, mode = "all")
+  if (max(deg) < 2L) return(NA_real_)
+  tryCatch(as.numeric(igraph::assortativity_degree(g, directed = FALSE)),
+           error = function(e) NA_real_)
+}
+
 compute_metrics <- function(path) {
   g <- igraph::read_graph(path, format = "graphml")
   if (igraph::ecount(g)) igraph::E(g)$weight <- as.numeric(igraph::E(g)$weight)
@@ -110,6 +156,12 @@ compute_metrics <- function(path) {
     igraph::transitivity(g, type = "average", isolates = "zero")
   }
 
+  comp <- igraph::components(g)
+  largest_comp_size <- if (length(comp$csize)) max(comp$csize) else NA_integer_
+  assort <- safe_assortativity(g)
+  diam <- safe_diameter(g, is_large)
+  avg_path <- safe_avg_path_length(g, is_large)
+
   nodes <- data.table::data.table(
     id = igraph::V(g)$name,
     type = if (!is.null(v_types)) as.character(v_types) else NA_character_,
@@ -129,9 +181,13 @@ compute_metrics <- function(path) {
     nodes = igraph::vcount(g),
     edges = igraph::ecount(g),
     density = igraph::edge_density(g, loops = FALSE),
-    components = igraph::components(g)$no,
+    components = comp$no,
     isolated_nodes = sum(deg == 0),
+    largest_component = largest_comp_size,
     average_degree = mean(deg),
+    diameter = diam,
+    average_path_length = avg_path,
+    assortativity_degree = assort,
     clustering_coefficient = clust,
     clustering_metric = if (is_bip) "robins_alexander_c4" else "average_transitivity"
   )
@@ -139,4 +195,82 @@ compute_metrics <- function(path) {
 
 stats <- data.table::rbindlist(lapply(graph_files, compute_metrics), fill = TRUE)
 data.table::fwrite(stats, file.path(TABLES_DIR, "network_statistics.csv"))
-message("Network metrics complete. Node centralities in data/SNA_task/metrics/ and summary in reports/tables/network_statistics.csv.")
+
+# --- Degree distribution (A1) ------------------------------------------------
+
+MATRICES_DIR <- file.path(SNA_TASK_DIR, "matrices")
+dir.create(MATRICES_DIR, recursive = TRUE, showWarnings = FALSE)
+
+deg_dist_rows <- list()
+for (path in graph_files) {
+  g <- igraph::read_graph(path, format = "graphml")
+  if (igraph::ecount(g)) igraph::E(g)$weight <- as.numeric(igraph::E(g)$weight)
+  if (igraph::is_directed(g)) {
+    g <- igraph::as.undirected(g, mode = "collapse",
+                               edge.attr.comb = list(weight = "sum", "ignore"))
+  }
+  net_name <- tools::file_path_sans_ext(basename(path))
+  deg <- igraph::degree(g, mode = "all")
+  tab <- table(degree = deg)
+  dd <- data.table::as.data.table(tab)
+  dd[, network := net_name]
+  dd[, proportion := as.numeric(N) / sum(N)]
+  dd[, cumulative := cumsum(as.numeric(N)) / sum(N)]
+  deg_dist_rows[[length(deg_dist_rows) + 1L]] <- dd
+
+  # --- Adjacency matrix export (A4) -------------------------------------------
+  adj <- igraph::as_adjacency_matrix(g, attr = "weight", sparse = TRUE)
+  saveRDS(adj, file.path(MATRICES_DIR, paste0(net_name, "_adjacency.rds")))
+
+  # --- Incidence matrix for bipartite graphs (A4) -----------------------------
+  v_types <- if ("type" %in% igraph::vertex_attr_names(g)) igraph::vertex_attr(g, "type") else NULL
+  is_bip <- !is.null(v_types) && all(v_types %in% c("student", "resource")) &&
+    any(v_types == "student") && any(v_types == "resource")
+  if (is_bip) {
+    s_idx <- which(v_types == "student")
+    r_idx <- which(v_types == "resource")
+    el <- igraph::as_edgelist(g, names = FALSE)
+    w <- if (igraph::ecount(g)) as.numeric(igraph::E(g)$weight) else rep(1, nrow(el))
+    s_pos1 <- match(el[, 1], s_idx, nomatch = 0L)
+    r_pos1 <- match(el[, 1], r_idx, nomatch = 0L)
+    s_pos2 <- match(el[, 2], s_idx, nomatch = 0L)
+    r_pos2 <- match(el[, 2], r_idx, nomatch = 0L)
+    is_s1_r2 <- s_pos1 > 0L & r_pos2 > 0L
+    is_r1_s2 <- r_pos1 > 0L & s_pos2 > 0L
+    row_idx <- c(s_pos1[is_s1_r2], s_pos2[is_r1_s2])
+    col_idx <- c(r_pos2[is_s1_r2], r_pos1[is_r1_s2])
+    edge_weights <- c(w[is_s1_r2], w[is_r1_s2])
+    inc <- Matrix::sparseMatrix(
+      i = row_idx, j = col_idx, x = edge_weights,
+      dims = c(length(s_idx), length(r_idx)),
+      dimnames = list(igraph::V(g)$name[s_idx], igraph::V(g)$name[r_idx])
+    )
+    saveRDS(inc, file.path(MATRICES_DIR, paste0(net_name, "_incidence.rds")))
+  }
+}
+
+deg_dist_all <- data.table::rbindlist(deg_dist_rows, fill = TRUE)
+data.table::fwrite(deg_dist_all, file.path(TABLES_DIR, "degree_distribution.csv"))
+
+# --- Degree distribution plot -------------------------------------------------
+
+grDevices::png(file.path(FIGURES_SNA_DIR, "degree_distribution.png"),
+               width = 1600, height = 1000, res = 150)
+graphics::par(mfrow = c(2, 2), mar = c(5, 5, 3, 2))
+target_nets <- c("student_student_day28", "student_student_day56",
+                 "student_resource_day28", "resource_resource_day28")
+for (net in target_nets) {
+  sub <- deg_dist_all[network == net]
+  if (!nrow(sub)) next
+  sub_pos <- sub[as.numeric(degree) > 0]
+  if (!nrow(sub_pos)) next
+  graphics::plot(as.numeric(sub_pos$degree), as.numeric(sub_pos$proportion),
+                 log = "xy", pch = 16, cex = 0.8,
+                 col = grDevices::adjustcolor("#2C7FB8", alpha.f = 0.7),
+                 xlab = "Degree (log)", ylab = "P(k) (log)",
+                 main = paste0(net, "\n(degree distribution)"))
+  graphics::grid(col = "gray80")
+}
+grDevices::dev.off()
+
+message("Network metrics complete. Node centralities in data/SNA_task/metrics/, matrices in data/SNA_task/matrices/, degree distribution in reports/tables/, and summary in reports/tables/network_statistics.csv.")

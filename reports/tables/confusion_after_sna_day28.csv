@@ -1,113 +1,97 @@
 model,true,predicted,count
-Logistic Regression,Distinction,Distinction,91
+Logistic Regression,Distinction,Distinction,96
 Logistic Regression,Distinction,Fail,17
-Logistic Regression,Distinction,Pass,488
-Logistic Regression,Distinction,Withdrawn,9
-Logistic Regression,Fail,Distinction,8
-Logistic Regression,Fail,Fail,304
-Logistic Regression,Fail,Pass,684
-Logistic Regression,Fail,Withdrawn,415
-Logistic Regression,Pass,Distinction,56
-Logistic Regression,Pass,Fail,186
-Logistic Regression,Pass,Pass,2043
-Logistic Regression,Pass,Withdrawn,187
-Logistic Regression,Withdrawn,Distinction,13
-Logistic Regression,Withdrawn,Fail,183
-Logistic Regression,Withdrawn,Pass,548
-Logistic Regression,Withdrawn,Withdrawn,1287
-k-NN,Distinction,Distinction,101
-k-NN,Distinction,Fail,27
-k-NN,Distinction,Pass,472
-k-NN,Distinction,Withdrawn,5
-k-NN,Fail,Distinction,32
-k-NN,Fail,Fail,380
-k-NN,Fail,Pass,669
-k-NN,Fail,Withdrawn,330
-k-NN,Pass,Distinction,137
-k-NN,Pass,Fail,318
-k-NN,Pass,Pass,1909
-k-NN,Pass,Withdrawn,108
-k-NN,Withdrawn,Distinction,32
-k-NN,Withdrawn,Fail,333
-k-NN,Withdrawn,Pass,533
-k-NN,Withdrawn,Withdrawn,1133
-Random Forest,Distinction,Distinction,89
+Logistic Regression,Distinction,Pass,473
+Logistic Regression,Distinction,Withdrawn,19
+Logistic Regression,Fail,Distinction,6
+Logistic Regression,Fail,Fail,324
+Logistic Regression,Fail,Pass,624
+Logistic Regression,Fail,Withdrawn,457
+Logistic Regression,Pass,Distinction,60
+Logistic Regression,Pass,Fail,185
+Logistic Regression,Pass,Pass,2047
+Logistic Regression,Pass,Withdrawn,180
+Logistic Regression,Withdrawn,Distinction,9
+Logistic Regression,Withdrawn,Fail,199
+Logistic Regression,Withdrawn,Pass,459
+Logistic Regression,Withdrawn,Withdrawn,1364
+k-NN,Distinction,Distinction,93
+k-NN,Distinction,Fail,32
+k-NN,Distinction,Pass,473
+k-NN,Distinction,Withdrawn,7
+k-NN,Fail,Distinction,25
+k-NN,Fail,Fail,402
+k-NN,Fail,Pass,634
+k-NN,Fail,Withdrawn,350
+k-NN,Pass,Distinction,119
+k-NN,Pass,Fail,306
+k-NN,Pass,Pass,1967
+k-NN,Pass,Withdrawn,80
+k-NN,Withdrawn,Distinction,26
+k-NN,Withdrawn,Fail,305
+k-NN,Withdrawn,Pass,468
+k-NN,Withdrawn,Withdrawn,1232
+Random Forest,Distinction,Distinction,78
 Random Forest,Distinction,Fail,10
-Random Forest,Distinction,Pass,499
-Random Forest,Distinction,Withdrawn,7
-Random Forest,Fail,Distinction,8
-Random Forest,Fail,Fail,306
-Random Forest,Fail,Pass,735
-Random Forest,Fail,Withdrawn,362
-Random Forest,Pass,Distinction,53
-Random Forest,Pass,Fail,192
-Random Forest,Pass,Pass,2113
-Random Forest,Pass,Withdrawn,114
-Random Forest,Withdrawn,Distinction,12
-Random Forest,Withdrawn,Fail,209
-Random Forest,Withdrawn,Pass,575
-Random Forest,Withdrawn,Withdrawn,1235
-XGBoost,Distinction,Distinction,110
-XGBoost,Distinction,Fail,12
-XGBoost,Distinction,Pass,477
-XGBoost,Distinction,Withdrawn,6
-XGBoost,Fail,Distinction,9
-XGBoost,Fail,Fail,343
-XGBoost,Fail,Pass,691
-XGBoost,Fail,Withdrawn,368
-XGBoost,Pass,Distinction,80
+Random Forest,Distinction,Pass,506
+Random Forest,Distinction,Withdrawn,11
+Random Forest,Fail,Distinction,6
+Random Forest,Fail,Fail,327
+Random Forest,Fail,Pass,703
+Random Forest,Fail,Withdrawn,375
+Random Forest,Pass,Distinction,57
+Random Forest,Pass,Fail,205
+Random Forest,Pass,Pass,2106
+Random Forest,Pass,Withdrawn,104
+Random Forest,Withdrawn,Distinction,11
+Random Forest,Withdrawn,Fail,221
+Random Forest,Withdrawn,Pass,509
+Random Forest,Withdrawn,Withdrawn,1290
+XGBoost,Distinction,Distinction,120
+XGBoost,Distinction,Fail,16
+XGBoost,Distinction,Pass,460
+XGBoost,Distinction,Withdrawn,9
+XGBoost,Fail,Distinction,11
+XGBoost,Fail,Fail,367
+XGBoost,Fail,Pass,644
+XGBoost,Fail,Withdrawn,389
+XGBoost,Pass,Distinction,72
 XGBoost,Pass,Fail,201
-XGBoost,Pass,Pass,2059
-XGBoost,Pass,Withdrawn,132
-XGBoost,Withdrawn,Distinction,15
-XGBoost,Withdrawn,Fail,222
-XGBoost,Withdrawn,Pass,533
-XGBoost,Withdrawn,Withdrawn,1261
-LightGBM,Distinction,Distinction,111
-LightGBM,Distinction,Fail,19
-LightGBM,Distinction,Pass,467
-LightGBM,Distinction,Withdrawn,8
-LightGBM,Fail,Distinction,9
-LightGBM,Fail,Fail,357
-LightGBM,Fail,Pass,673
-LightGBM,Fail,Withdrawn,372
-LightGBM,Pass,Distinction,84
-LightGBM,Pass,Fail,202
-LightGBM,Pass,Pass,2046
-LightGBM,Pass,Withdrawn,140
-LightGBM,Withdrawn,Distinction,18
-LightGBM,Withdrawn,Fail,220
-LightGBM,Withdrawn,Pass,515
-LightGBM,Withdrawn,Withdrawn,1278
-MLP,Distinction,Distinction,98
-MLP,Distinction,Fail,12
-MLP,Distinction,Pass,490
-MLP,Distinction,Withdrawn,5
-MLP,Fail,Distinction,7
-MLP,Fail,Fail,302
-MLP,Fail,Pass,800
-MLP,Fail,Withdrawn,302
-MLP,Pass,Distinction,76
-MLP,Pass,Fail,162
-MLP,Pass,Pass,2135
-MLP,Pass,Withdrawn,99
+XGBoost,Pass,Pass,2075
+XGBoost,Pass,Withdrawn,124
+XGBoost,Withdrawn,Distinction,14
+XGBoost,Withdrawn,Fail,239
+XGBoost,Withdrawn,Pass,450
+XGBoost,Withdrawn,Withdrawn,1328
+LightGBM,Distinction,Distinction,117
+LightGBM,Distinction,Fail,18
+LightGBM,Distinction,Pass,458
+LightGBM,Distinction,Withdrawn,12
+LightGBM,Fail,Distinction,10
+LightGBM,Fail,Fail,384
+LightGBM,Fail,Pass,616
+LightGBM,Fail,Withdrawn,401
+LightGBM,Pass,Distinction,79
+LightGBM,Pass,Fail,222
+LightGBM,Pass,Pass,2057
+LightGBM,Pass,Withdrawn,114
+LightGBM,Withdrawn,Distinction,17
+LightGBM,Withdrawn,Fail,253
+LightGBM,Withdrawn,Pass,440
+LightGBM,Withdrawn,Withdrawn,1321
+MLP,Distinction,Distinction,91
+MLP,Distinction,Fail,14
+MLP,Distinction,Pass,492
+MLP,Distinction,Withdrawn,8
+MLP,Fail,Distinction,8
+MLP,Fail,Fail,345
+MLP,Fail,Pass,676
+MLP,Fail,Withdrawn,382
+MLP,Pass,Distinction,57
+MLP,Pass,Fail,196
+MLP,Pass,Pass,2124
+MLP,Pass,Withdrawn,95
 MLP,Withdrawn,Distinction,12
-MLP,Withdrawn,Fail,253
-MLP,Withdrawn,Pass,598
-MLP,Withdrawn,Withdrawn,1168
-GCN (Graph Neural Network),Distinction,Distinction,433
-GCN (Graph Neural Network),Distinction,Fail,41
-GCN (Graph Neural Network),Distinction,Pass,122
-GCN (Graph Neural Network),Distinction,Withdrawn,9
-GCN (Graph Neural Network),Fail,Distinction,165
-GCN (Graph Neural Network),Fail,Fail,587
-GCN (Graph Neural Network),Fail,Pass,334
-GCN (Graph Neural Network),Fail,Withdrawn,325
-GCN (Graph Neural Network),Pass,Distinction,841
-GCN (Graph Neural Network),Pass,Fail,505
-GCN (Graph Neural Network),Pass,Pass,1009
-GCN (Graph Neural Network),Pass,Withdrawn,117
-GCN (Graph Neural Network),Withdrawn,Distinction,161
-GCN (Graph Neural Network),Withdrawn,Fail,438
-GCN (Graph Neural Network),Withdrawn,Pass,268
-GCN (Graph Neural Network),Withdrawn,Withdrawn,1164
+MLP,Withdrawn,Fail,236
+MLP,Withdrawn,Pass,486
+MLP,Withdrawn,Withdrawn,1297

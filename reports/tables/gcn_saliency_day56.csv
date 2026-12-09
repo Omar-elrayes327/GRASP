@@ -1,0 +1,61 @@
+feature,mean_abs_gradient,class_label
+numeric__num_of_prev_attempts,0.00086250977,Distinction
+numeric__act_days_since_last,9.608815e-05,Distinction
+numeric__asm_days_since_last_submission,5.473315e-05,Distinction
+numeric__temp_isolation_change,4.2116808e-05,Distinction
+categorical__disability_N,3.6459463e-05,Distinction
+numeric__studied_credits,3.6415073e-05,Distinction
+categorical__age_band_0-35,2.9478737e-05,Distinction
+categorical__highest_education_Lower Than A Level,2.1032125e-05,Distinction
+categorical__gender_M,1.9545665e-05,Distinction
+categorical__gender_F,1.8016955e-05,Distinction
+numeric__asm_score_mean,1.5498274e-05,Distinction
+numeric__asm_score_max,1.5325053e-05,Distinction
+numeric__asm_score_last,1.5232897e-05,Distinction
+numeric__asm_score_min,1.4733409e-05,Distinction
+numeric__asm_weighted_score,1.4556619e-05,Distinction
+numeric__studied_credits,0.0013925675,Fail
+numeric__act_days_since_last,0.000103908285,Fail
+numeric__asm_days_since_last_submission,5.8990783e-05,Fail
+numeric__temp_isolation_change,4.5678495e-05,Fail
+categorical__disability_N,3.973057e-05,Fail
+categorical__age_band_0-35,2.8927465e-05,Fail
+numeric__num_of_prev_attempts,2.8619339e-05,Fail
+categorical__gender_M,2.1457294e-05,Fail
+categorical__highest_education_A Level or Equivalent,2.0084914e-05,Fail
+categorical__gender_F,1.974806e-05,Fail
+numeric__asm_score_mean,1.669928e-05,Fail
+categorical__highest_education_Lower Than A Level,1.6565371e-05,Fail
+numeric__asm_score_max,1.651179e-05,Fail
+numeric__asm_score_last,1.641514e-05,Fail
+numeric__asm_score_min,1.5893931e-05,Fail
+numeric__act_days_since_last,5.002218e-05,Pass
+numeric__asm_days_since_last_submission,2.8460776e-05,Pass
+numeric__act_total_clicks,2.448498e-05,Pass
+numeric__temp_isolation_change,2.189778e-05,Pass
+categorical__disability_N,1.9151814e-05,Pass
+categorical__age_band_0-35,1.41274495e-05,Pass
+numeric__studied_credits,1.1618047e-05,Pass
+categorical__gender_F,1.1074198e-05,Pass
+categorical__highest_education_A Level or Equivalent,9.448178e-06,Pass
+categorical__gender_M,9.310436e-06,Pass
+categorical__highest_education_Lower Than A Level,8.618522e-06,Pass
+numeric__asm_score_mean,8.102451e-06,Pass
+numeric__asm_score_max,8.009846e-06,Pass
+numeric__asm_score_last,7.9682e-06,Pass
+numeric__asm_score_min,7.745498e-06,Pass
+numeric__act_days_since_last,5.039434e-05,Withdrawn
+numeric__act_active_days,3.9847844e-05,Withdrawn
+numeric__asm_days_since_last_submission,2.8623439e-05,Withdrawn
+numeric__temp_isolation_change,2.2024396e-05,Withdrawn
+categorical__disability_N,1.95591e-05,Withdrawn
+categorical__age_band_0-35,1.4255714e-05,Withdrawn
+numeric__studied_credits,1.1726744e-05,Withdrawn
+categorical__gender_F,1.11947675e-05,Withdrawn
+categorical__highest_education_A Level or Equivalent,9.561308e-06,Withdrawn
+categorical__gender_M,9.449844e-06,Withdrawn
+categorical__highest_education_Lower Than A Level,8.733199e-06,Withdrawn
+numeric__asm_score_mean,8.126787e-06,Withdrawn
+numeric__asm_score_max,8.031828e-06,Withdrawn
+numeric__asm_score_last,7.98994e-06,Withdrawn
+numeric__asm_score_min,7.776335e-06,Withdrawn

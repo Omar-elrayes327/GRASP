@@ -1,7 +1,7 @@
 cutoff,feature_set,model,model_internal,accuracy,macro_f1,roc_auc_macro,file,size_mb
-28,Before SNA,MLP,mlp,0.5749348059518331,0.4778989709137893,0.788090303816654,best_before_sna_day28.joblib,0.2
-28,After SNA,LightGBM,lightgbm,0.5816843074091118,0.4805218259846835,0.7953286602346795,best_after_sna_day28.joblib,1.57
-56,Before SNA,XGBoost,xgboost,0.6217211228716061,0.5417211016528968,0.834962597530944,best_before_sna_day56.joblib,1.96
-56,After SNA,LightGBM,lightgbm,0.6237152937567112,0.5444353382459133,0.8349712946549228,best_after_sna_day56.joblib,1.69
-28,After SNA,GCN (Graph Neural Network),gcn,0.4897990489338855,0.4762130249036593,0.7828276612799815,best_gcn_day28.joblib,0.06
-56,After SNA,GCN (Graph Neural Network),gcn,0.5284552845528455,0.511988870782667,0.8225380481587309,best_gcn_day56.joblib,0.06
+28,Before SNA,MLP,mlp,0.574934806,0.477898971,0.788090304,mlp_best_before_sna_day28.joblib,0.2
+28,After SNA,LightGBM,lightgbm,0.581684307,0.480521826,0.79532866,lightgbm_best_after_sna_day28.joblib,1.57
+56,Before SNA,XGBoost,xgboost,0.621721123,0.541721102,0.834962598,xgboost_best_before_sna_day56.joblib,1.96
+56,After SNA,LightGBM,lightgbm,0.623715294,0.544435338,0.834971295,lightgbm_best_after_sna_day56.joblib,1.69
+28,After SNA,GCN (Graph Neural Network),gcn,0.489799049,0.476213025,0.782827661,gcn_day28.joblib,0.06
+56,After SNA,GCN (Graph Neural Network),gcn,0.528455285,0.511988871,0.822538048,gcn_day56.joblib,0.06

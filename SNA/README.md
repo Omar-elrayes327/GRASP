@@ -30,5 +30,8 @@ source("SNA/scripts/visualization.R")
 - `data/data_documentation/`: `table_profile.csv`, `clean_table_profile.csv`, and `network_methodology.md`.
 - `data/SNA_task/networks/`: Node/edge CSVs and GraphML exports for Day 28 / Day 56 bipartite, projected, and weekly snapshot (`-4:7`) networks.
 - `data/SNA_task/metrics/`: Node-level centrality (`*_centrality.csv`) and Louvain community assignments (`*_communities.csv`).
-- `reports/tables/`: `network_statistics.csv` and `community_summary.csv`.
-- `reports/figures/SNA/`: Subsampled network overview plots (`*.png`).
+- `data/SNA_task/matrices/`: Sparse adjacency matrices (`*_adjacency.rds`) for all networks and incidence matrices (`*_incidence.rds`) for bipartite graphs (student × resource).
+- `reports/tables/network_statistics.csv`: Structural metrics including density, components, largest component size, diameter, average path length, degree assortativity, and clustering coefficient.
+- `reports/tables/community_summary.csv`: Community detection results (modularity, community counts, sizes).
+- `reports/tables/degree_distribution.csv`: Degree frequency tables per network (degree, count, proportion, cumulative).
+- `reports/figures/SNA/`: Subsampled network overview plots (`*.png`), degree distribution plot (`degree_distribution.png`), and weekly snapshots.

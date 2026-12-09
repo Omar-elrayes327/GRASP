@@ -4,3 +4,5 @@ data/raw/vle.csv filter=lfs diff=lfs merge=lfs -text
 *.pptx filter=lfs diff=lfs merge=lfs -text
 data/processed/oulad_clean.rds filter=lfs diff=lfs merge=lfs -text
 data/SNA_task/networks/student_resource_day56.graphml filter=lfs diff=lfs merge=lfs -text
+data/processed/*.csv filter=lfs diff=lfs merge=lfs -text
+artifacts/models/*.joblib filter=lfs diff=lfs merge=lfs -text

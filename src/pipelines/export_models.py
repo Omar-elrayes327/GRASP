@@ -60,7 +60,7 @@ def save_gcn_bundle(root: Path, cutoff: int, out: dict, metrics: dict) -> Path:
     """Persist a freshly trained GCN (called by Phase 7 so training runs once)."""
     models_dir = root / "artifacts" / "models"
     models_dir.mkdir(parents=True, exist_ok=True)
-    bundle_path = models_dir / f"best_gcn_day{cutoff}.joblib"
+    bundle_path = models_dir / f"gcn_day{cutoff}.joblib"
     joblib.dump(gcn_bundle_dict(cutoff, out, metrics), bundle_path)
     return bundle_path
 
@@ -79,14 +79,14 @@ def export_best_models(root) -> pd.DataFrame:
             internal = MODEL_NAMES_INV[best_name]
 
             if internal == "gcn":
-                out = train_and_evaluate(root, cutoff)
+                out = train_and_evaluate(root, cutoff, mode)
                 bundle_path = save_gcn_bundle(root, cutoff, out, best_metrics)
             else:
                 prepared = prepare_experiment(root, cutoff, mode)
                 tuned = tune_models(root, cutoff, mode,
                                     prepared["X_train"], prepared["y_train"])
                 model = tuned[internal]
-                bundle_path = models_dir / f"{MODE_BUNDLE_NAMES[mode]}_day{cutoff}.joblib"
+                bundle_path = models_dir / f"{internal}_{MODE_BUNDLE_NAMES[mode]}_day{cutoff}.joblib"
                 joblib.dump(
                     {
                         "cutoff": cutoff,
@@ -123,7 +123,7 @@ def export_best_models(root) -> pd.DataFrame:
     # GCN bundles are saved by Phase 7; register them here too (they are
     # trained once and never retrained, unlike the tabular best models).
     for cutoff in CUTOFFS:
-        gcn_path = models_dir / f"best_gcn_day{cutoff}.joblib"
+        gcn_path = models_dir / f"gcn_day{cutoff}.joblib"
         if gcn_path.exists() and not any(r["file"] == gcn_path.name for r in rows):
             results = pd.read_csv(
                 root / "reports" / "tables" / f"ml_after_sna_day{cutoff}.csv"
